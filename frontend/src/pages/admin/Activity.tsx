@@ -6,9 +6,8 @@ import { useAdminWebSocket } from '../../hooks/useAdminWebSocket';
 export function ActivityPage() {
   const [page, setPage] = useState(1);
   const [pageSize] = useState(50);
-  const [level, setLevel] = useState('all');
   
-  const { data, isLoading } = useAdminLogs(page, pageSize, level);
+  const { data, isLoading } = useAdminLogs(page, pageSize);
   useAdminWebSocket(); // Maintain live connection
 
   const logs = data?.items || [];
@@ -45,19 +44,6 @@ export function ActivityPage() {
           />
         </div>
         
-        <div className="flex items-center gap-2 p-1 bg-white border border-gray-100 rounded-2xl shadow-sm">
-           {['all', 'error', 'warn', 'info'].map((l) => (
-             <button
-              key={l}
-              onClick={() => setLevel(l)}
-              className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                level === l ? 'bg-gray-900 text-white shadow-lg' : 'text-gray-400 hover:text-gray-900'
-              }`}
-             >
-               {l}
-             </button>
-           ))}
-        </div>
       </div>
 
       {/* Log Terminal UI */}
@@ -85,8 +71,9 @@ export function ActivityPage() {
                </div>
             ) : (
                logs.map((log, i) => {
-                  const isError = log.level === 'error' || log.action_type?.includes('ban');
-                  const isWarn = log.level === 'warn';
+                  const action = String(log.action_type || '');
+                  const isError = action.includes('ban') || action.includes('delete') || action.includes('revoke');
+                  const isWarn = action.includes('flag') || action.includes('report');
                   
                   return (
                     <div key={i} className="group flex gap-4 p-2 hover:bg-white/5 rounded-lg transition-colors border-l-2 border-transparent hover:border-pink-500">
@@ -95,7 +82,7 @@ export function ActivityPage() {
                          isError ? 'bg-red-500/10 text-red-500' :
                          isWarn ? 'bg-yellow-500/10 text-yellow-500' : 'bg-blue-500/10 text-blue-500'
                        }`}>
-                         {log.level || (log.action_type?.includes('admin') ? 'ADMIN' : 'INFO')}
+                         {log.action_type?.includes('admin') ? 'ADMIN' : 'INFO'}
                        </span>
                        <div className="flex-1 min-w-0">
                           <span className="text-gray-300 font-bold mr-2">{log.action_type}:</span>

@@ -3,6 +3,7 @@ import type {
   AdminStats,
   AdminUser,
   AdminReport,
+  AdminSystemMonitor,
 } from '../types/admin';
 
 export interface MapUser {
@@ -124,15 +125,16 @@ export const adminApi = {
   },
 
   // G. Logs / Error Viewer
-  getLogs: async (page: number = 1, pageSize: number = 50, level: string = 'all'): Promise<{ items: any[]; total: number }> => {
+  // BUG-10: activity_logs has no level column, so no level filter is offered.
+  getLogs: async (page: number = 1, pageSize: number = 50): Promise<{ items: any[]; total: number }> => {
     const { data } = await api.get<{ items: any[]; total: number }>('/admin/logs', {
-      params: { page, page_size: pageSize, level },
+      params: { page, page_size: pageSize },
     });
     return data;
   },
 
   // H. System Monitor
-  getSystemMonitor: async (): Promise<any> => {
+  getSystemMonitor: async (): Promise<AdminSystemMonitor> => {
     const { data } = await api.get<any>('/admin/system');
     return data;
   },
@@ -160,9 +162,6 @@ export const adminApi = {
     return data.data;
   },
 
-  logout: async (): Promise<void> => {
-    await api.post('/admin/logout');
-  },
 
   // J. Admins Management
   getAdmins: async (): Promise<{ items: any[]; total: number }> => {

@@ -7,6 +7,11 @@ import {
   Settings,
   Activity,
   Zap,
+  Shield,
+  MessageSquare,
+  Footprints,
+  Map as MapIcon,
+  Bell,
 } from 'lucide-react';
 
 const navItems = [
@@ -14,6 +19,11 @@ const navItems = [
   { to: '/admin/users', icon: Users, label: 'Users' },
   { to: '/admin/content', icon: Film, label: 'Content' },
   { to: '/admin/reports', icon: Flag, label: 'Reports' },
+  { to: '/admin/live-map', icon: MapIcon, label: 'Live Map' },
+  { to: '/admin/crossings', icon: Footprints, label: 'Crossings' },
+  { to: '/admin/comments', icon: MessageSquare, label: 'Comments' },
+  { to: '/admin/notifications', icon: Bell, label: 'Notifications' },
+  { to: '/admin/admins', icon: Shield, label: 'Admins' },
 ];
 
 const bottomItems = [

@@ -80,27 +80,12 @@ export function Reports() {
         </div>
       </div>
 
-      {/* Analytics Snapshot */}
+      {/* Real total for the active filter — no invented deltas or response times. */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
          <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Open Reports</p>
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Reports in this view</p>
             <div className="flex items-center gap-3">
               <h3 className="text-2xl font-black text-gray-900">{total}</h3>
-              <span className="px-2 py-0.5 bg-red-50 text-red-600 rounded-lg text-[10px] font-bold">+12%</span>
-            </div>
-         </div>
-         <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Response Time</p>
-            <div className="flex items-center gap-3">
-              <h3 className="text-2xl font-black text-gray-900">14m</h3>
-              <span className="px-2 py-0.5 bg-green-50 text-green-600 rounded-lg text-[10px] font-bold">-4m</span>
-            </div>
-         </div>
-         <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Auto-Filtered</p>
-            <div className="flex items-center gap-3">
-              <h3 className="text-2xl font-black text-gray-900">84</h3>
-              <span className="px-2 py-0.5 bg-gray-50 text-gray-400 rounded-lg text-[10px] font-bold">Stable</span>
             </div>
          </div>
       </div>

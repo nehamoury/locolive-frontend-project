@@ -5,7 +5,6 @@ import {
   Trash2, 
   CheckCircle, 
   AlertTriangle,
-  ExternalLink,
   Loader2
 } from 'lucide-react';
 import adminApi from '../../services/adminApi';
@@ -45,40 +44,40 @@ const Comments: React.FC = () => {
   const comments = data?.items || [];
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white">Comment Moderation</h1>
-          <p className="text-gray-400">Review and moderate user comments across posts and reels.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Comment Moderation</h1>
+          <p className="text-gray-500">Review and moderate user comments across posts and reels.</p>
         </div>
       </div>
 
-      <div className="bg-slate-900/50 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden">
+      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/5 bg-white/5">
-                <th className="px-6 py-4 text-sm font-medium text-gray-400">User</th>
-                <th className="px-6 py-4 text-sm font-medium text-gray-400">Comment</th>
-                <th className="px-6 py-4 text-sm font-medium text-gray-400">Source</th>
-                <th className="px-6 py-4 text-sm font-medium text-gray-400">Flags</th>
-                <th className="px-6 py-4 text-sm font-medium text-gray-400">Date</th>
-                <th className="px-6 py-4 text-sm font-medium text-gray-400 text-right">Actions</th>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4 text-sm font-medium text-gray-500">User</th>
+                <th className="px-6 py-4 text-sm font-medium text-gray-500">Comment</th>
+                <th className="px-6 py-4 text-sm font-medium text-gray-500">Source</th>
+                <th className="px-6 py-4 text-sm font-medium text-gray-500">Flags</th>
+                <th className="px-6 py-4 text-sm font-medium text-gray-500">Date</th>
+                <th className="px-6 py-4 text-sm font-medium text-gray-500 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5">
+            <tbody className="divide-y divide-gray-100">
               {comments.map((comment: any) => (
-                <tr key={`${comment.source}-${comment.id}`} className="hover:bg-white/5 transition-colors group">
+                <tr key={`${comment.source}-${comment.id}`} className="hover:bg-gray-50 transition-colors group">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-indigo-500/20 flex items-center justify-center text-indigo-400 font-bold text-xs">
                         {(nullString(comment.username) || '?')[0].toUpperCase()}
                       </div>
-                      <span className="text-white font-medium">{nullString(comment.username)}</span>
+                      <span className="text-gray-900 font-medium">{nullString(comment.username)}</span>
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    <p className="text-gray-300 max-w-md truncate">{nullString(comment.content)}</p>
+                    <p className="text-gray-700 max-w-md truncate">{nullString(comment.content)}</p>
                   </td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 rounded-md text-xs font-medium ${
@@ -94,10 +93,10 @@ const Comments: React.FC = () => {
                         FLAGGED
                       </span>
                     ) : (
-                      <span className="text-gray-500 text-xs">None</span>
+                      <span className="text-gray-400 text-xs">None</span>
                     )}
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-400 whitespace-nowrap">
+                  <td className="px-6 py-4 text-sm text-gray-500 whitespace-nowrap">
                     {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(comment.created_at))}
                   </td>
                   <td className="px-6 py-4 text-right">
@@ -118,10 +117,7 @@ const Comments: React.FC = () => {
                       >
                         <Trash2 className="w-4.5 h-4.5" />
                       </button>
-                      <button className="p-2 text-gray-400 hover:bg-white/10 rounded-lg transition-colors">
-                        <ExternalLink className="w-4.5 h-4.5" />
-                      </button>
-                    </div>
+                      </div>
                   </td>
                 </tr>
               ))}
@@ -131,8 +127,8 @@ const Comments: React.FC = () => {
 
         {comments.length === 0 && (
           <div className="p-12 text-center">
-            <MessageSquare className="w-12 h-12 text-gray-600 mx-auto mb-4" />
-            <p className="text-gray-400">No comments found to moderate.</p>
+            <MessageSquare className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+            <p className="text-gray-500">No comments found to moderate.</p>
           </div>
         )}
       </div>

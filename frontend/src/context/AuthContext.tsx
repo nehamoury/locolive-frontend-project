@@ -42,8 +42,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Sync Zustand store with backend on app load (bootstrap verification)
   useEffect(() => {
     const verifyToken = async () => {
+      // No session marker means there is no cookie session to verify:
+      // skip the call instead of firing a guaranteed 401 on every load.
+      if (!authStore.token) {
+        setLoading(false);
+        return;
+      }
       try {
-        // Always verify token with the backend to prevent session bypass/stale cache
+        // Verify the existing session with the backend to prevent stale cache
         const response = await api.get('/profile/me');
         const user = response.data;
         authStore.login('cookies_active', user, !user.is_profile_complete);
@@ -66,6 +72,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleLogout = () => {
+    // Revoke the session server-side too, otherwise the HttpOnly cookie keeps
+    // the account signed in on the next page load.
+    void api.post('/auth/logout').catch(() => undefined);
     authStore.logout();
     localStorage.removeItem('token');
     localStorage.removeItem('refresh_token');

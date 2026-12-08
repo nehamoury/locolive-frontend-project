@@ -36,6 +36,11 @@ const Reels = lazy(() => import('./pages/admin/Reels'))
 const Reports = lazy(() => import('./pages/admin/Reports'))
 const Settings = lazy(() => import('./pages/admin/Settings'))
 const ActivityPage = lazy(() => import('./pages/admin/Activity'))
+const Admins = lazy(() => import('./pages/admin/Admins'))
+const Comments = lazy(() => import('./pages/admin/Comments'))
+const Crossings = lazy(() => import('./pages/admin/Crossings'))
+const LiveMap = lazy(() => import('./pages/admin/LiveMap'))
+const Notifications = lazy(() => import('./pages/admin/Notifications'))
 
 // ─── Page Loading Fallback ────────────────────────────────────────────────────
 function PageLoader() {
@@ -184,6 +189,11 @@ function AppContent() {
             <Route path="content" element={<Reels />} /> {/* Will rename component or use a combined one */}
             <Route path="reports" element={<Reports />} />
             <Route path="logs" element={<ActivityPage />} />
+            <Route path="comments" element={<Comments />} />
+            <Route path="crossings" element={<Crossings />} />
+            <Route path="live-map" element={<LiveMap />} />
+            <Route path="notifications" element={<Notifications />} />
+            <Route path="admins" element={<Admins />} />
             <Route path="system" element={<Settings />} />
           </Route>
 
@@ -196,7 +206,7 @@ function AppContent() {
                   <Navigate to="/complete-profile" replace />
                 ) : !user.is_active ? (
                   <Navigate to="/verify" replace />
-                ) : (user.role === 'admin' || user.role === 'moderator') ? (
+                ) : user.role === 'admin' ? (
                   <Navigate to="/admin" replace />
                 ) : (
                   <Navigate to="/dashboard/home" replace />

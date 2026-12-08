@@ -1,12 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { Search, Bell, ChevronDown, LogOut, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useAdminLogout } from '../../hooks/useAdmin';
 import { useNavigate } from 'react-router-dom';
 
 export function AdminHeader() {
   const { user, logout } = useAuth();
-  const adminLogout = useAdminLogout();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
@@ -22,12 +20,8 @@ export function AdminHeader() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleLogout = async () => {
-    try {
-      await adminLogout.mutateAsync();
-    } catch {
-      // Even if backend call fails, still logout locally
-    }
+  const handleLogout = () => {
+    // Session is a shared JWT/cookie; the app-level logout clears it.
     logout();
     navigate('/admin/login', { replace: true });
   };
@@ -99,11 +93,10 @@ export function AdminHeader() {
               </button>
               <button 
                 onClick={handleLogout}
-                disabled={adminLogout.isPending}
                 className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
               >
                 <LogOut className="w-4 h-4" />
-                {adminLogout.isPending ? 'Logging out...' : 'Logout'}
+                Logout
               </button>
             </div>
           )}

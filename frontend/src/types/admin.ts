@@ -1,18 +1,27 @@
 export interface AdminStats {
   totalUsers: number;
   newUsers24h: number;
-  activeUsers: number;
+  activeUsers1h: number;
   totalConnections: number;
   reelsToday: number;
   crossingsToday: number;
-  totalUsersGrowth: number;
   totalStories?: number;
   totalPosts?: number;
   totalReels?: number;
   totalContent?: number;
   activeWebsockets?: number;
-  errorRate?: string;
-  errorsLastHour?: number;
+}
+
+
+export interface AdminSystemMonitor {
+  dbStatus: 'ok' | 'error';
+  dbLatencyMs: number;
+  redisStatus: 'ok' | 'error';
+  redisLatencyMs: number;
+  memoryAllocMB: number;
+  goroutines: number;
+  websockets: number;
+  uptimeSeconds: number;
 }
 
 
@@ -37,8 +46,7 @@ export interface AdminCrossing {
   location: {
     lat: number;
     lng: number;
-  };
-  distance: number;
+  } | null;
 }
 
 export interface AdminReel {

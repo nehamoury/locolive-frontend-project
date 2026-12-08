@@ -95,30 +95,38 @@ const Signup: React.FC<SignupProps> = ({ onToggle, onBack }) => {
     return inner.signup_session_id || inner.signupSessionId || '';
   };
 
+  // Create (or resume) the pre-verification session lazily, on the first OTP
+  // request. Doing it on mount fired a request with an empty form (BUG-12).
+  const ensureSession = async (): Promise<string> => {
+    if (sessionId) return sessionId;
+
+    const existing = localStorage.getItem(SESSION_KEY) || '';
+    try {
+      const res = await authService.startPreverify(existing || undefined);
+
+      const sid = extractSessionId(res.data);
+      if (sid) {
+        setSessionId(sid);
+        localStorage.setItem(SESSION_KEY, sid);
+        return sid;
+      }
+    } catch {
+      // fall through to local fallback
+    }
+    // Fallback: generate locally if backend didn't return one
+    const fallback = generateUUID();
+    setSessionId(fallback);
+    localStorage.setItem(SESSION_KEY, fallback);
+    return fallback;
+  };
+
   useEffect(() => {
     if (bootstrappedRef.current) return;
     bootstrappedRef.current = true;
 
-    const boot = async () => {
-      try {
-        const existing = localStorage.getItem(SESSION_KEY) || '';
-        const res = await authService.startPreverify(existing || undefined);
-
-        const sid = extractSessionId(res.data);
-        if (sid) {
-          setSessionId(sid);
-          localStorage.setItem(SESSION_KEY, sid);
-          return;
-        }
-      } catch {
-        // fall through to local fallback
-      }
-      // Fallback: generate locally if backend didn't return one
-      const fallback = generateUUID();
-      setSessionId(fallback);
-      localStorage.setItem(SESSION_KEY, fallback);
-    };
-    void boot();
+    // Resume a stored session only; never start one before the user acts.
+    const existing = localStorage.getItem(SESSION_KEY) || '';
+    if (existing) setSessionId(existing);
   }, []);
 
   useEffect(() => {
@@ -155,10 +163,6 @@ const Signup: React.FC<SignupProps> = ({ onToggle, onBack }) => {
   }, [username]);
 
   const sendEmailOTP = async () => {
-    if (!sessionId) {
-      setError('Session expired. Please refresh the page.');
-      return;
-    }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email.trim() || !emailRegex.test(email)) {
       setError('Please enter a valid email address');
@@ -167,7 +171,8 @@ const Signup: React.FC<SignupProps> = ({ onToggle, onBack }) => {
     setLoading(true);
     setError('');
     try {
-      const res = await authService.sendEmailOTP(sessionId, email.trim().toLowerCase());
+      const sid = await ensureSession();
+      const res = await authService.sendEmailOTP(sid, email.trim().toLowerCase());
       setEmailOtpSent(true);
       if (res.data?.dev_otp) {
         setEmailOTP(res.data.dev_otp);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Filter, MapPin, Loader2 } from 'lucide-react';
+import { Search, MapPin, Loader2 } from 'lucide-react';
 import { useAdminCrossings } from '../../hooks/useAdmin';
 
 function formatTime(timestamp: string) {
@@ -14,7 +14,6 @@ function formatTime(timestamp: string) {
 
 export function Crossings() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [distanceFilter, setDistanceFilter] = useState<string>('all');
   const { data, isLoading } = useAdminCrossings(1, 100); // Fetch top 100 recent crossings
 
   const crossings = data?.items || [];
@@ -26,13 +25,7 @@ export function Crossings() {
       crossing.userA.username?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       crossing.userB.username?.toLowerCase().includes(searchQuery.toLowerCase());
       
-    // Server currently returns distance: 0, but if updated in future:
-    const matchesDistance = distanceFilter === 'all' || 
-      (distanceFilter === 'short' && crossing.distance < 30) ||
-      (distanceFilter === 'medium' && crossing.distance >= 30 && crossing.distance < 50) ||
-      (distanceFilter === 'long' && crossing.distance >= 50);
-      
-    return matchesSearch && matchesDistance;
+    return matchesSearch;
   });
 
   return (
@@ -55,20 +48,6 @@ export function Crossings() {
             />
           </div>
         </div>
-        
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-gray-400" />
-          <select
-            value={distanceFilter}
-            onChange={(e) => setDistanceFilter(e.target.value)}
-            className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#FF006E]/20 focus:border-[#FF006E]"
-          >
-            <option value="all">All Distances</option>
-            <option value="short">&lt; 30m</option>
-            <option value="medium">30-50m</option>
-            <option value="long">&gt; 50m</option>
-          </select>
-        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
@@ -79,21 +58,20 @@ export function Crossings() {
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">User B</th>
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Time</th>
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Location</th>
-              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Distance</th>
               <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Actions</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
                   Loading crossings...
                 </td>
               </tr>
             ) : filteredCrossings.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                   No crossings found matching criteria.
                 </td>
               </tr>
@@ -119,18 +97,19 @@ export function Crossings() {
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 text-sm text-gray-600">
                     <MapPin className="w-4 h-4" />
-                    <span>{crossing.location.lat.toFixed(4)}, {crossing.location.lng.toFixed(4)}</span>
+                    <span>{crossing.location ? `${crossing.location.lat.toFixed(4)}, ${crossing.location.lng.toFixed(4)}` : 'Unknown'}</span>
                   </div>
                 </td>
                 <td className="px-4 py-3">
-                  <span className="px-2 py-1 bg-orange-100 text-orange-700 rounded-full text-sm font-medium">
-                    {crossing.distance}m
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <button className="px-3 py-1.5 bg-[#FF006E] text-white rounded-lg text-sm font-medium hover:bg-[#FF006E]/90 transition-colors">
+                  <a
+                    href={crossing.location ? `https://www.openstreetmap.org/?mlat=${crossing.location.lat}&mlon=${crossing.location.lng}#map=17/${crossing.location.lat}/${crossing.location.lng}` : undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-disabled={!crossing.location}
+                    className="inline-block px-3 py-1.5 bg-[#FF006E] text-white rounded-lg text-sm font-medium hover:bg-[#FF006E]/90 transition-colors aria-disabled:opacity-50 aria-disabled:pointer-events-none"
+                  >
                     View on Map
-                  </button>
+                  </a>
                 </td>
               </tr>
             ))}

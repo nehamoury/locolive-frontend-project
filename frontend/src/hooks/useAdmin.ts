@@ -58,10 +58,10 @@ export const useAdminReports = (resolved?: boolean, page: number = 1, pageSize: 
   });
 };
 
-export const useAdminLogs = (page: number = 1, pageSize: number = 50, level: string = 'all') => {
+export const useAdminLogs = (page: number = 1, pageSize: number = 50) => {
   return useQuery({
-    queryKey: ['admin', 'logs', page, pageSize, level],
-    queryFn: () => adminApi.getLogs(page, pageSize, level),
+    queryKey: ['admin', 'logs', page, pageSize],
+    queryFn: () => adminApi.getLogs(page, pageSize),
   });
 };
 
@@ -73,11 +73,6 @@ export const useAdminSystemMonitor = () => {
   });
 };
 
-export const useAdminLogout = () => {
-  return useMutation({
-    mutationFn: () => adminApi.logout(),
-  });
-};
 
 export const useAdminDeletePost = () => {
   const queryClient = useQueryClient();
