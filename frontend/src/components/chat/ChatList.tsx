@@ -304,6 +304,9 @@ const ChatItem = ({ conv, isSelected, onClick, onDelete }: ChatItemProps) => {
             ) : conv.id === 'typing-id' ? (
               <span className="text-emerald-500">Typing...</span>
             ) : (
+              /^\[SHARE:REEL:/i.test(conv.last_message || '') ? 'Shared a reel' :
+              /^\[SHARE:POST:/i.test(conv.last_message || '') ? 'Shared a post' :
+              /^\[SHARE:PROFILE:/i.test(conv.last_message || '') ? 'Shared a profile' :
               conv.last_message
             )}
           </p>

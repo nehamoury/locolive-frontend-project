@@ -51,7 +51,7 @@ export const IOSInstallBanner = () => {
           transition={{ type: 'spring', damping: 25, stiffness: 300 }}
           className="fixed inset-x-4 bottom-24 md:bottom-8 z-[100] max-w-md mx-auto"
         >
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+          <div className="bg-bg-card rounded-3xl shadow-2xl border border-border-base overflow-hidden">
             <div className="bg-gradient-to-r from-pink-500 to-purple-600 px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
@@ -76,7 +76,7 @@ export const IOSInstallBanner = () => {
               </p>
 
               <div className="space-y-3">
-                <div className="flex items-start gap-4 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-2xl">
+                <div className="flex items-start gap-4 p-3 bg-gray-50 dark:bg-bg-base/60 rounded-2xl">
                   <div className="w-8 h-8 bg-pink-100 dark:bg-pink-900/30 rounded-lg flex items-center justify-center shrink-0">
                     <Share className="w-4 h-4 text-pink-500" />
                   </div>
@@ -89,7 +89,7 @@ export const IOSInstallBanner = () => {
                   <ChevronRight className="w-4 h-4 text-gray-400" />
                 </div>
 
-                <div className="flex items-start gap-4 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-2xl">
+                <div className="flex items-start gap-4 p-3 bg-gray-50 dark:bg-bg-base/60 rounded-2xl">
                   <div className="w-8 h-8 bg-purple-100 dark:bg-purple-900/30 rounded-lg flex items-center justify-center shrink-0">
                     <Plus className="w-4 h-4 text-purple-500" />
                   </div>
@@ -102,7 +102,7 @@ export const IOSInstallBanner = () => {
                   <ChevronRight className="w-4 h-4 text-gray-400" />
                 </div>
 
-                <div className="flex items-start gap-4 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-2xl">
+                <div className="flex items-start gap-4 p-3 bg-gray-50 dark:bg-bg-base/60 rounded-2xl">
                   <div className="w-8 h-8 bg-green-100 dark:bg-green-900/30 rounded-lg flex items-center justify-center shrink-0">
                     <span className="text-sm font-bold text-green-500">✓</span>
                   </div>

@@ -124,7 +124,7 @@ export const useChat = (targetUserId?: string, isGroup: boolean = false) => {
             case 'new_message': {
               const msg = data.payload;
               if (msg.sender_id === targetUserId || msg.receiver_id === targetUserId) {
-                 setMessages(prev => [...prev, msg]);
+                 setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
                  
                  // If the message is from the other person and we are in the chat, mark as read
                  if (msg.sender_id === targetUserId) {
@@ -138,7 +138,7 @@ export const useChat = (targetUserId?: string, isGroup: boolean = false) => {
             case 'new_group_message': {
               const groupMsg = data.payload;
               if (groupMsg.group_id === targetUserId) {
-                 setMessages(prev => [...prev, groupMsg]);
+                 setMessages(prev => prev.some(m => m.id === groupMsg.id) ? prev : [...prev, groupMsg]);
               }
               break;
             }
@@ -177,17 +177,22 @@ export const useChat = (targetUserId?: string, isGroup: boolean = false) => {
     };
   }, [targetUserId, isGroup]);
 
-  const sendMessage = async (content: string) => {
-    if (!targetUserId) return;
+  const sendMessage = async (content: string): Promise<boolean> => {
+    if (!targetUserId) return false;
     try {
-      await api.post('/messages', {
+      const res = await api.post('/messages', {
         receiver_id: !isGroup ? targetUserId : undefined,
         group_id: isGroup ? targetUserId : undefined,
         content: content
       });
-      // Logic handled via WS echo in backend
+      const sent = res?.data?.data || res?.data;
+      if (sent?.id) {
+        setMessages(prev => prev.some(m => m.id === sent.id) ? prev : [...prev, sent]);
+      }
+      return true;
     } catch (err) {
       console.error('Failed to send message:', err);
+      return false;
     }
   };
 

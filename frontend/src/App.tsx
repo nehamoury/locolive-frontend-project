@@ -22,6 +22,10 @@ const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'))
 const CompleteProfile = lazy(() => import('./pages/auth/CompleteProfile'))
 const VerifyAccount = lazy(() => import('./components/auth/VerificationWizard'))
 const VerifyEmail = lazy(() => import('./pages/auth/VerifyEmail'))
+const AdCenter = lazy(() => import("./pages/ad-center/AdCenter"))
+const AdCenterAccount = lazy(() => import("./pages/ad-center/AdCenterAccount"))
+const AdCenterCampaigns = lazy(() => import("./pages/ad-center/AdCenterCampaigns"))
+const AdCenterCampaignDetail = lazy(() => import("./pages/ad-center/AdCenterCampaignDetail"))
 const VerifyPhone = lazy(() => import('./pages/auth/VerifyPhone'))
 
 // Main app (large — only loaded after login)
@@ -31,6 +35,10 @@ const NotFound = lazy(() => import('./pages/NotFound'))
 // Admin panel (heavy — only loaded for admins)
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
 const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'))
+const Analytics = lazy(() => import('./pages/admin/Analytics'))
+const Ads = lazy(() => import('./pages/admin/Ads'))
+const Advertisers = lazy(() => import('./pages/admin/Advertisers'))
+const Roles = lazy(() => import('./pages/admin/Roles'))
 const Users = lazy(() => import('./pages/admin/Users'))
 const Reels = lazy(() => import('./pages/admin/Reels'))
 const Reports = lazy(() => import('./pages/admin/Reports'))
@@ -165,6 +173,42 @@ function AppContent() {
             } 
           />
 
+          {/* Advertiser Ad Center (business/creator accounts). The API still
+              enforces the ads account and payment checks; these routes only
+              make the existing pages reachable for a logged-in user. */}
+          <Route
+            path="/ad-center"
+            element={
+              <ProtectedRoute>
+                <AdCenter />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ad-center/account"
+            element={
+              <ProtectedRoute>
+                <AdCenterAccount />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ad-center/campaigns"
+            element={
+              <ProtectedRoute>
+                <AdCenterCampaigns />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ad-center/campaigns/:id"
+            element={
+              <ProtectedRoute>
+                <AdCenterCampaignDetail />
+              </ProtectedRoute>
+            }
+          />
+
           {/* Protected Dashboard Route */}
           <Route 
             path="/dashboard/*" 
@@ -185,7 +229,10 @@ function AppContent() {
             } 
           >
             <Route index element={<AdminDashboard />} />
+            <Route path="analytics" element={<Analytics />} />
             <Route path="users" element={<Users />} />
+            <Route path="ads" element={<Ads />} />
+            <Route path="advertisers" element={<Advertisers />} />
             <Route path="content" element={<Reels />} /> {/* Will rename component or use a combined one */}
             <Route path="reports" element={<Reports />} />
             <Route path="logs" element={<ActivityPage />} />
@@ -194,7 +241,9 @@ function AppContent() {
             <Route path="live-map" element={<LiveMap />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="admins" element={<Admins />} />
+            <Route path="roles" element={<Roles />} />
             <Route path="system" element={<Settings />} />
+            <Route path="ad-center" element={<AdCenter />} />
           </Route>
 
           {/* Root Redirect */}

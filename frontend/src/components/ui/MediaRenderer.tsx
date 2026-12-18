@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getMediaUrl } from '../../utils/media';
+import { filterValidMedia, isValidMediaUrl } from '../../utils/post';
 import { useSound } from '../../context/SoundContext';
 import { Blurhash } from 'react-blurhash';
 
@@ -34,7 +35,8 @@ function VideoRenderer({ item, mode, isActive, autoplay, muted, loop }: any) {
     aspectRatio = 9 / 16;
   } else {
     objectFit = "contain";
-    aspectRatio = item.aspect_ratio || (item.width && item.height ? item.width / item.height : 4 / 5);
+    const rawRatio = item.aspect_ratio || (item.width && item.height ? item.width / item.height : undefined);
+    aspectRatio = rawRatio ? Math.max(4 / 5, Math.min(1.91, rawRatio)) : undefined;
   }
 
   // Intersection Observer for autoplay if isActive is not explicitly provided
@@ -78,13 +80,18 @@ function VideoRenderer({ item, mode, isActive, autoplay, muted, loop }: any) {
   }, [muted]);
 
   return (
-    <div style={{ width: '100%', position: 'relative', aspectRatio, backgroundColor: 'black' }}>
+    <div style={{ width: '100%', maxWidth: '100%', position: 'relative', aspectRatio, backgroundColor: 'black', overflow: 'hidden', ...(mode === 'feed' ? { maxHeight: '70vh' } : {}) }}>
       <video
         ref={videoRef}
         src={videoUrl}
         loop={loop}
         playsInline
-        style={{ width: '100%', height: '100%', objectFit, position: 'absolute', top: 0, left: 0 }}
+        preload="metadata"
+        style={
+          mode === 'feed' && !aspectRatio
+            ? { width: '100%', height: 'auto', maxHeight: '70vh', objectFit, display: 'block' }
+            : { width: '100%', height: '100%', objectFit, position: 'absolute', top: 0, left: 0 }
+        }
       />
     </div>
   );
@@ -102,11 +109,12 @@ function ImageRenderer({ item, mode }: any) {
     aspectRatio = 9 / 16;
   } else {
     objectFit = "contain";
-    aspectRatio = item.aspect_ratio || (item.width && item.height ? item.width / item.height : 1);
+    const rawRatio = item.aspect_ratio || (item.width && item.height ? item.width / item.height : undefined);
+    aspectRatio = rawRatio ? Math.max(4 / 5, Math.min(1.91, rawRatio)) : undefined;
   }
 
   return (
-    <div style={{ width: '100%', position: 'relative', aspectRatio, backgroundColor: '#f3f4f6', overflow: 'hidden' }}>
+    <div style={{ width: '100%', maxWidth: '100%', position: 'relative', aspectRatio, backgroundColor: mode === 'feed' ? 'transparent' : '#f3f4f6', overflow: 'hidden', ...(mode === 'feed' ? { maxHeight: '70vh' } : {}) }}>
       {/* Blurhash Placeholder */}
       {!isLoaded && item.blur_hash && (
         <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
@@ -125,17 +133,31 @@ function ImageRenderer({ item, mode }: any) {
       <img
         src={imageUrl}
         alt="Post media"
+        loading="lazy"
+        decoding="async"
         onLoad={() => setIsLoaded(true)}
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit,
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          opacity: isLoaded ? 1 : 0,
-          transition: 'opacity 0.3s ease-in-out'
-        }}
+        style={
+          mode === 'feed' && !aspectRatio
+            ? {
+                width: '100%',
+                height: 'auto',
+                maxHeight: '70vh',
+                objectFit,
+                display: 'block',
+                opacity: isLoaded ? 1 : 0,
+                transition: 'opacity 0.3s ease-in-out'
+              }
+            : {
+                width: '100%',
+                height: '100%',
+                objectFit,
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                opacity: isLoaded ? 1 : 0,
+                transition: 'opacity 0.3s ease-in-out'
+              }
+        }
       />
     </div>
   );
@@ -152,31 +174,32 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
   const { isMuted } = useSound();
   const actualMuted = muted !== undefined ? muted : isMuted;
 
-  if (!post) return null;
+  if (!post || String(post.media_type ?? '').trim().toLowerCase() === 'text') return null;
 
   let mediaItems: MediaItem[] = [];
 
   if (post.media && Array.isArray(post.media) && post.media.length > 0) {
-    mediaItems = post.media;
+    mediaItems = filterValidMedia<MediaItem>(post.media);
   } else {
     // Legacy fallback
-    const isValid = (u: string) => u && u !== 'null' && u !== 'undefined' && u.trim() !== '';
     let url = "";
     let type = "image";
     
-    if (isValid(post.image_url)) {
+    if (isValidMediaUrl(post.image_url)) {
       url = post.image_url; type = "image";
-    } else if (isValid(post.video_url)) {
+    } else if (isValidMediaUrl(post.video_url)) {
       url = post.video_url; type = "video";
-    } else if (isValid(post.media_url)) {
+    } else if (isValidMediaUrl(post.media_url)) {
       url = post.media_url; type = post.media_type || "image";
     }
 
-    if (url) {
+    if (url && String(type).trim().toLowerCase() !== 'text') {
       mediaItems = [{
         url,
         type,
-        aspect_ratio: post.aspect_ratio || 1,
+        aspect_ratio: post.aspect_ratio || undefined,
+        width: post.width,
+        height: post.height,
         blur_hash: post.blur_hash,
       }];
     }

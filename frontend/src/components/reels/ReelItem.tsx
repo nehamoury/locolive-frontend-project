@@ -9,6 +9,7 @@ import { getMediaUrl, FALLBACKS } from '../../utils/media';
 import ReelOptionsBottomSheet from './ReelOptionsBottomSheet';
 import ShareModal from '../share/ShareModal';
 import { nullString } from '../../utils/string';
+import { useFollowingIds, usePendingFollowingIds } from '../../hooks/useUserData';
 import { toast } from 'react-hot-toast';
 import ConfirmationModal from '../ui/ConfirmationModal';
 
@@ -48,7 +49,23 @@ const ReelItem = ({ reel, isActive, onToggleComments, currentUserID }: ReelItemP
   const { isMuted, toggleMute } = useSound();
   const [showHeartAnim, setShowHeartAnim] = useState(false);
   const [showFullCaption, setShowFullCaption] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(reel.connection_status === 'pending');
+  const initialFollowStatus: 'none' | 'following' | 'requested' =
+    (reel as any).you_follow || ['accepted', 'following', 'mutual'].includes(reel.connection_status || '')
+      ? 'following'
+      : ['pending', 'requested'].includes(reel.connection_status || '')
+        ? 'requested'
+        : 'none';
+  const [followStatus, setFollowStatus] = useState<'none' | 'following' | 'requested'>(initialFollowStatus);
+  const [followLoading, setFollowLoading] = useState(false);
+  const { data: followingIds } = useFollowingIds(currentUserID);
+  const { data: pendingFollowingIds } = usePendingFollowingIds(currentUserID);
+
+  useEffect(() => {
+    if (!followingIds && !pendingFollowingIds) return;
+    const inFollowing = !!reel.user_id && (followingIds || []).includes(reel.user_id);
+    const inPending = !!reel.user_id && (pendingFollowingIds || []).includes(reel.user_id);
+    setFollowStatus(inFollowing ? 'following' : inPending ? 'requested' : 'none');
+  }, [followingIds, pendingFollowingIds, reel.user_id]);
   const [progress, setProgress] = useState(0);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -255,19 +272,25 @@ const ReelItem = ({ reel, isActive, onToggleComments, currentUserID }: ReelItemP
   };
 
   const handleFollow = async () => {
+    if (followLoading) return;
+    const previousStatus = followStatus;
+    setFollowLoading(true);
     try {
-      if (isFollowing || reel.connection_status === 'pending') {
-        await api.delete(`/connections/${reel.user_id}`);
-        setIsFollowing(false);
-        // Force refresh the specific reel status in memory if necessary, 
-        // but state update is usually enough for local UI.
-        if (reel.connection_status) reel.connection_status = 'none';
+      if (followStatus === 'none') {
+        const res = await api.post(`/users/${reel.user_id}/follow`);
+        const resultStatus = res?.data?.status ?? res?.data?.data?.status;
+        setFollowStatus(resultStatus === 'pending' ? 'requested' : 'following');
       } else {
-        await api.post('/connections/request', { target_user_id: reel.user_id });
-        setIsFollowing(true);
+        await api.post(`/users/${reel.user_id}/unfollow`);
+        setFollowStatus('none');
       }
+      queryClient.invalidateQueries({ queryKey: ['following-ids'] });
+      queryClient.invalidateQueries({ queryKey: ['pending-following-ids'] });
     } catch (err) {
       console.error('Follow/unfollow failed:', err);
+      setFollowStatus(previousStatus);
+    } finally {
+      setFollowLoading(false);
     }
   };
 
@@ -485,7 +508,7 @@ const ReelItem = ({ reel, isActive, onToggleComments, currentUserID }: ReelItemP
       <ShareModal
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
-        shareUrl={`${window.location.origin}/reels/${reel.id}`}
+        shareUrl={`${window.location.origin}/dashboard/reels?id=${reel.id}`}
         title={`reel by @${reel.username}`}
         contentId={reel.id}
         contentType="reel"
@@ -511,20 +534,21 @@ const ReelItem = ({ reel, isActive, onToggleComments, currentUserID }: ReelItemP
           <div className="flex flex-col">
             <div className="flex items-center gap-1.5">
               <h4 className="text-white font-black text-[13px]  tracking-wider font-brand drop-shadow-md">@{reel.username}</h4>
-              {reel.user_id !== currentUserID && reel.connection_status !== 'accepted' && (
+              {reel.user_id !== currentUserID && reel.connection_status !== 'self' && (
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
+                  disabled={followLoading}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleFollow();
                   }}
-                  className={`px-4 py-1.5 rounded-[12px] shadow-lg text-[10px] font-bold uppercase tracking-wider transition-all ml-2 ${(isFollowing || reel.connection_status === 'pending')
+                  className={`px-4 py-1.5 rounded-[12px] shadow-lg text-[10px] font-bold uppercase tracking-wider transition-all ml-2 disabled:opacity-60 ${followStatus !== 'none'
                     ? 'bg-white/20 backdrop-blur-md text-white border border-white/30'
                     : 'bg-primary text-white hover:bg-primary-dark shadow-primary/20'
                     }`}
                 >
-                  {(isFollowing || reel.connection_status === 'pending') ? 'Following' : 'Follow'}
+                  {followStatus === 'following' ? 'Following' : followStatus === 'requested' ? 'Requested' : 'Follow'}
                 </motion.button>
               )}
             </div>

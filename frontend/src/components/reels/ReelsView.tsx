@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import ReelItem from './ReelItem';
+import AdReelItem from '../ads/AdReelItem';
+import { isFeedAd } from '../../types/ad';
 import { CommentsModal } from '../ui/CommentsModal';
 
 interface Reel {
@@ -24,6 +26,9 @@ interface Reel {
   is_liked: boolean;
   is_saved: boolean;
   connection_status?: string;
+  is_ad?: boolean;
+  token?: string;
+  headline?: string;
 }
 
 interface ReelsViewProps {
@@ -163,14 +168,18 @@ const ReelsView = ({ onCreateReel }: ReelsViewProps) => {
             style={{ scrollSnapType: 'y mandatory', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           >
             {reels.length > 0 ? (
-              reels.map((reel: Reel, idx: number) => (
-                <ReelItem
-                  key={reel.id}
-                  reel={reel}
-                  isActive={idx === activeIndex}
-                  onToggleComments={() => setIsCommentsOpen(!isCommentsOpen)}
-                  currentUserID={user?.id}
-                />
+              reels.map((reel: any, idx: number) => (
+                isFeedAd(reel) ? (
+                  <AdReelItem key={`ad-${reel.token}`} ad={reel} isActive={idx === activeIndex} />
+                ) : (
+                  <ReelItem
+                    key={reel.id}
+                    reel={reel}
+                    isActive={idx === activeIndex}
+                    onToggleComments={() => setIsCommentsOpen(!isCommentsOpen)}
+                    currentUserID={user?.id}
+                  />
+                )
               ))
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-white/40 gap-6 p-8 text-center bg-black">
@@ -209,7 +218,7 @@ const ReelsView = ({ onCreateReel }: ReelsViewProps) => {
         {/* Sidebar Comments on Desktop (Slides in from far right) */}
         <div className="hidden lg:block h-[calc(100vh-80px)] max-h-[860px]">
           <AnimatePresence>
-            {isCommentsOpen && reels[activeIndex] && (
+            {isCommentsOpen && reels[activeIndex] && !isFeedAd(reels[activeIndex]) && (
               <CommentsModal
                 isOpen={true}
                 onClose={() => setIsCommentsOpen(false)}
@@ -226,7 +235,7 @@ const ReelsView = ({ onCreateReel }: ReelsViewProps) => {
           <CommentsModal
             isOpen={isCommentsOpen}
             onClose={() => setIsCommentsOpen(false)}
-            targetId={reels[activeIndex]?.id}
+            targetId={reels[activeIndex]?.id || ''}
             targetType="reel"
             variant="modal"
           />

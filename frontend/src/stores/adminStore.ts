@@ -21,6 +21,7 @@ interface AdminStore {
   locations: LocationStats[];
   dailyStats: DailyStats[];
   activities: LiveActivity[];
+  wsStatus: 'connecting' | 'connected' | 'disconnected';
   isLoading: boolean;
   error: string | null;
   selectedUser: AdminUser | null;
@@ -37,6 +38,7 @@ interface AdminStore {
   setDailyStats: (stats: DailyStats[]) => void;
   setActivities: (activities: LiveActivity[]) => void;
   addActivity: (activity: LiveActivity) => void;
+  setWsStatus: (status: 'connecting' | 'connected' | 'disconnected') => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setSelectedUser: (user: AdminUser | null) => void;
@@ -54,6 +56,7 @@ export const useAdminStore = create<AdminStore>((set) => ({
   locations: [],
   dailyStats: [],
   activities: [],
+  wsStatus: 'disconnected',
   isLoading: false,
   error: null,
   selectedUser: null,
@@ -73,6 +76,7 @@ export const useAdminStore = create<AdminStore>((set) => ({
     set((state) => ({
       activities: [activity, ...state.activities].slice(0, 50),
     })),
+  setWsStatus: (wsStatus) => set({ wsStatus }),
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
   setSelectedUser: (selectedUser) => set({ selectedUser }),

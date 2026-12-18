@@ -44,14 +44,17 @@ const RightSidebar: FC<RightSidebarProps> = ({
     }
   };
 
-  const handleFollowToggle = async (userId: string, currentlyFollowing: boolean = false) => {
+  const handleFollowToggle = async (userId: string, currentStatus: 'following' | 'requested' | 'none') => {
     try {
-      if (currentlyFollowing) {
-        await api.post(`/users/${userId}/unfollow`);
+      if (currentStatus === 'none') {
+        const res = await api.post(`/users/${userId}/follow`);
+        const resultStatus = res?.data?.status ?? res?.data?.data?.status;
+        const requested = resultStatus === 'pending';
+        setSuggestions(prev => prev.map(u => u.id === userId ? { ...u, you_follow: !requested, requested } : u));
       } else {
-        await api.post(`/users/${userId}/follow`);
+        await api.post(`/users/${userId}/unfollow`);
+        setSuggestions(prev => prev.map(u => u.id === userId ? { ...u, you_follow: false, requested: false } : u));
       }
-      setSuggestions(prev => prev.map(u => u.id === userId ? { ...u, you_follow: !currentlyFollowing } : u));
     } catch (err) {
       console.error('Failed to toggle follow:', err);
     }
@@ -129,14 +132,21 @@ const RightSidebar: FC<RightSidebarProps> = ({
                   </div>
                   {u.you_follow ? (
                     <button
-                      onClick={() => handleFollowToggle(u.id, true)}
+                      onClick={() => handleFollowToggle(u.id, 'following')}
                       className="px-3 py-1.5 bg-bg-base rounded-xl text-[9px] font-black text-text-muted uppercase tracking-widest border border-border-base hover:bg-red-50 hover:text-red-500 hover:border-red-100 transition-all"
                     >
                       Following
                     </button>
+                  ) : u.requested ? (
+                    <button
+                      onClick={() => handleFollowToggle(u.id, 'requested')}
+                      className="px-3 py-1.5 bg-bg-base rounded-xl text-[9px] font-black text-text-muted uppercase tracking-widest border border-border-base hover:border-red-300 hover:text-red-500 transition-all"
+                    >
+                      Requested
+                    </button>
                   ) : (
                     <button
-                      onClick={() => handleFollowToggle(u.id, false)}
+                      onClick={() => handleFollowToggle(u.id, 'none')}
                       className="w-10 h-10 bg-primary/5 hover:bg-primary text-primary hover:text-white rounded-xl transition-all active:scale-90 flex items-center justify-center border border-primary/10 shadow-sm"
                     >
                       <UserPlus className="w-4 h-4" />

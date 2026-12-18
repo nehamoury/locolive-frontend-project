@@ -1,4 +1,4 @@
-import { useState, useRef, type FC } from 'react';
+import { useState, useEffect, useRef, type FC } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Heart, MessageCircle, Send, Bookmark, MapPin, MoreHorizontal, Trash2 } from 'lucide-react';
@@ -6,6 +6,8 @@ import { motion } from 'framer-motion';
 import api from '../../services/api';
 
 import { nullString } from '../../utils/string';
+import { isTextOnlyPost } from '../../utils/post';
+import { useFollowingIds, usePendingFollowingIds } from '../../hooks/useUserData';
 import { CommentsModal, ReportModal } from '../ui';
 import { MediaRenderer } from '../ui/MediaRenderer';
 import ShareModal from '../share/ShareModal';
@@ -41,31 +43,123 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const isTextOnly = post.media_type === 'text' || (!(post.media_url || post.video_url)) || post.media_url === 'text';
+  const isTextOnly = isTextOnlyPost(post);
   const isOwner = currentUserID && post.user_id === currentUserID;
   const navigate = useNavigate();
 
   // Normalize NullString objects from Go backend
   const bodyTextRaw = nullString(post.body_text);
   const caption = nullString(post.caption);
+  const contentRaw = nullString(post.content);
   const locationName = nullString(post.location_name);
   const avatarUrl = nullString(post.avatar_url);
 
-  const hashtags = caption.match(/#[a-z0-9_]+/gi) || [];
-  const cleanCaption = caption.replace(/#[a-z0-9_]+/gi, '').trim();
-
-  // Smart text display logic
+  // Smart text display logic: keep hashtags inside the text so they stay clickable inline
   const hasBody = !!bodyTextRaw.trim();
-  const hasCaption = !!cleanCaption.trim();
+  const hasCaption = !!caption.trim();
 
-  // Use bodyText if available, otherwise use cleanCaption (which has no hashtags)
-  const mainDisplayContent = hasBody ? bodyTextRaw : cleanCaption;
+  // Prefer body_text, then caption, then legacy content
+  const mainDisplayContent = hasBody ? bodyTextRaw : (hasCaption ? caption : contentRaw);
 
-  // Secondary caption only if it's different from the main display content
-  const secondaryCaption = (hasBody && hasCaption) ? cleanCaption : '';
+  // Secondary caption only if it is different from the main display content
+  const secondaryCaption = (hasBody && hasCaption && caption.trim() !== bodyTextRaw.trim()) ? caption : '';
   const shouldShowSecondary = !!secondaryCaption;
 
-  
+  const openHashtag = (tag: string) => {
+    const name = tag.replace(/^#/, '').toLowerCase();
+    if (name) navigate(`/dashboard/hashtags/${encodeURIComponent(name)}`);
+  };
+
+  // Extra hashtags from backend not already written inline
+  const inlineTags = new Set(
+    (`${mainDisplayContent} ${secondaryCaption}`.match(/#[a-zA-Z0-9_]+/g) || []).map((t) =>
+      t.slice(1).toLowerCase()
+    )
+  );
+  const extraHashtags: string[] = Array.isArray(post.hashtags)
+    ? Array.from(
+        new Set(
+          post.hashtags
+            .map((t: unknown) => String(t ?? '').replace(/^#/, '').trim().toLowerCase())
+            .filter((t: string) => t.length > 0 && !inlineTags.has(t))
+        )
+      )
+    : [];
+
+  const renderRichText = (text: string) =>
+    text.split(/(#[a-zA-Z0-9_]+)/g).map((part, index) => {
+      if (/^#[a-zA-Z0-9_]+$/.test(part)) {
+        return (
+          <button
+            key={`tag-${index}`}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openHashtag(part);
+            }}
+            className="inline m-0 border-0 bg-transparent p-0 align-baseline font-semibold text-primary hover:underline cursor-pointer"
+          >
+            {part}
+          </button>
+        );
+      }
+      return <span key={`text-${index}`}>{part}</span>;
+    });
+
+  // ─── Follow state (Instagram style: Follow / Following) ──────────────
+  const authorId = post.user_id || post.user?.id;
+  const isOwnPost = !!authorId && authorId === currentUserID;
+  const [followStatus, setFollowStatus] = useState<'none' | 'following' | 'requested'>(
+    post.you_follow || post.is_following || post.connection_status === 'following' ||
+    post.connection_status === 'accepted' || post.connection_status === 'active' ||
+    post.connection_status === 'mutual'
+      ? 'following'
+      : (post.connection_status === 'pending' || post.connection_status === 'requested')
+        ? 'requested'
+        : 'none'
+  );
+  const [followLoading, setFollowLoading] = useState(false);
+  const { data: followingIds, isLoading: followingLoading } = useFollowingIds(currentUserID);
+  const { data: pendingFollowingIds, isLoading: pendingLoading } = usePendingFollowingIds(currentUserID);
+  const isFollowing = followStatus === 'following' || (!!authorId && (followingIds || []).includes(authorId));
+  const isRequested = !isFollowing && (followStatus === 'requested' || (!!authorId && (pendingFollowingIds || []).includes(authorId)));
+  const showFollowButton = !!authorId && !!currentUserID && !isOwnPost && (isFollowing || isRequested || (!followingLoading && !pendingLoading));
+
+  // Keep every card for the same author in sync after a follow action on any card.
+  useEffect(() => {
+    if (!followingIds && !pendingFollowingIds) return;
+    const inFollowing = !!authorId && (followingIds || []).includes(authorId);
+    const inPending = !!authorId && (pendingFollowingIds || []).includes(authorId);
+    setFollowStatus(inFollowing ? 'following' : inPending ? 'requested' : 'none');
+  }, [followingIds, pendingFollowingIds, authorId]);
+
+  const handleFollowToggle = async () => {
+    if (!authorId || followLoading) return;
+    const wasFollowing = isFollowing;
+    const wasRequested = isRequested;
+    const previousStatus = followStatus;
+    setFollowLoading(true);
+    try {
+      if (wasFollowing || wasRequested) {
+        setFollowStatus('none');
+        await api.post(`/users/${authorId}/unfollow`);
+      } else {
+        setFollowStatus('following');
+        const res = await api.post(`/users/${authorId}/follow`);
+        const resultStatus = res?.data?.status ?? res?.data?.data?.status ?? res?.status;
+        setFollowStatus(resultStatus === 'pending' ? 'requested' : 'following');
+      }
+      queryClient.invalidateQueries({ queryKey: ['following-ids'] });
+      queryClient.invalidateQueries({ queryKey: ['pending-following-ids'] });
+      queryClient.invalidateQueries({ queryKey: ['users', 'profile', 'me'] });
+      queryClient.invalidateQueries({ queryKey: ['users', 'profile', authorId] });
+    } catch (err) {
+      console.error('Follow action failed', err);
+      setFollowStatus(previousStatus);
+    } finally {
+      setFollowLoading(false);
+    }
+  };
 
   const isLiking = useRef(false);
   const handleLike = async () => {
@@ -145,12 +239,12 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col bg-bg-card md:rounded-[16px] border-b md:border border-border-base/40 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden mb-4"
+      className="flex flex-col w-full max-w-full min-w-0 bg-bg-base border-b border-border-base/20 transition-colors duration-200 overflow-hidden"
     >
       {/* Header - Horizontal Alignment */}
       <div className="flex items-start justify-between px-4 sm:px-5 pt-4 pb-2">
         <div
-          className="flex gap-3 cursor-pointer group/header"
+          className="flex gap-3 cursor-pointer group/header min-w-0 flex-1"
           onClick={() => navigate(`/dashboard/user/${post.user_id}`)}
         >
           {/* Avatar */}
@@ -159,13 +253,15 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
               src={getMediaUrl(avatarUrl, FALLBACKS.AVATAR(post.username))}
               className="w-full h-full object-cover"
               alt={post.username}
+              loading="lazy"
+              decoding="async"
             />
           </div>
 
           {/* Name & Username Row */}
-          <div className="flex flex-col pt-0.5">
+          <div className="flex flex-col pt-0.5 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h4 className="font-bold text-text-base text-[15.5px] leading-tight hover:underline">
+              <h4 className="font-bold text-text-base text-[15.5px] leading-tight hover:underline truncate">
                 {post.username}
               </h4>
               {/* Verified Badge Placeholder (can be conditional) */}
@@ -184,83 +280,103 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
           </div>
         </div>
 
-        <button
-          onClick={() => setShowMenu(!showMenu)}
-          className="p-2 text-text-muted/50 hover:text-primary hover:bg-primary/5 transition-all rounded-full cursor-pointer relative"
-        >
-          <MoreHorizontal className="w-6 h-6" />
-          {showMenu && (
-            <div className="absolute right-0 top-10 bg-bg-card border border-border-base rounded-[12px] shadow-xl z-50 py-1 min-w-[180px] overflow-hidden">
-              {isOwner && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {showFollowButton && (
+            <button
+              onClick={handleFollowToggle}
+              disabled={followLoading}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                isFollowing
+                  ? 'border border-border-base bg-transparent text-text-base hover:border-red-400 hover:text-red-500'
+                  : isRequested
+                    ? 'border border-border-base bg-transparent text-text-muted hover:border-red-400 hover:text-red-500'
+                    : 'bg-primary text-white hover:opacity-90'
+              }`}
+            >
+              {isFollowing ? 'Following' : isRequested ? 'Requested' : 'Follow'}
+            </button>
+          )}
+          <button
+            onClick={() => setShowMenu(!showMenu)}
+            className="p-2 text-text-muted/50 hover:text-primary hover:bg-primary/5 transition-all rounded-full cursor-pointer relative"
+          >
+            <MoreHorizontal className="w-6 h-6" />
+            {showMenu && (
+              <div className="absolute right-0 top-10 bg-bg-card border border-border-base rounded-[12px] shadow-xl z-50 py-1 min-w-[180px] overflow-hidden">
+                {isOwner && (
+                  <button
+                    onClick={() => { setShowMenu(false); handleDelete(); }}
+                    className="flex items-center gap-3 w-full px-4 py-3 text-red-500 hover:bg-red-500/5 text-[14px] font-bold transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Post
+                  </button>
+                )}
                 <button
-                  onClick={() => { setShowMenu(false); handleDelete(); }}
-                  className="flex items-center gap-3 w-full px-4 py-3 text-red-500 hover:bg-red-500/5 text-[14px] font-bold transition-colors cursor-pointer"
+                  onClick={() => { setShowMenu(false); handleShare(); }}
+                  className="flex items-center gap-3 w-full px-4 py-3 text-text-base hover:bg-bg-base text-[14px] font-bold transition-colors cursor-pointer"
                 >
-                  <Trash2 className="w-4 h-4" />
-                  Delete Post
+                  <Send className="w-4 h-4" />
+                  Share Post
                 </button>
-              )}
-              <button
-                onClick={() => { setShowMenu(false); handleShare(); }}
-                className="flex items-center gap-3 w-full px-4 py-3 text-text-base hover:bg-bg-base text-[14px] font-bold transition-colors cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                Share Post
-              </button>
-              <button
-                onClick={() => { setShowMenu(false); setIsReportOpen(true); }}
-                className="flex items-center gap-3 w-full px-4 py-3 text-text-muted hover:bg-accent/5 text-[14px] font-bold transition-colors cursor-pointer border-t border-border-base/10"
-              >
-                <MoreHorizontal className="w-4 h-4" />
-                Report Post
-              </button>
+                <button
+                  onClick={() => { setShowMenu(false); setIsReportOpen(true); }}
+                  className="flex items-center gap-3 w-full px-4 py-3 text-text-muted hover:bg-accent/5 text-[14px] font-bold transition-colors cursor-pointer border-t border-border-base/10"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                  Report Post
+                </button>
+              </div>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Media Block (above actions, same as mobile app) */}
+      {!isTextOnly && (post.media_url || post.video_url || (post.media && post.media.length > 0)) && (
+        <div
+          className="w-full max-w-full min-w-0 bg-bg-base overflow-hidden cursor-pointer relative group/media flex items-center justify-center"
+          onClick={() => onImageClick?.(post)}
+        >
+          <MediaRenderer post={post} mode="feed" />
+        </div>
+      )}
+
+      {/* Text-only post content stays above actions (Twitter/Threads style) */}
+      {isTextOnly && (mainDisplayContent || shouldShowSecondary || extraHashtags.length > 0) && (
+        <div className="px-4 sm:px-5 pt-2 pb-1 min-w-0 max-w-full">
+          {mainDisplayContent && (
+            <p className="text-text-base text-[17px] leading-snug font-bold tracking-tight whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text">
+              {renderRichText(mainDisplayContent)}
+            </p>
+          )}
+          {shouldShowSecondary && (
+            <p className="text-text-base/85 text-[15px] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text mt-2">
+              {renderRichText(secondaryCaption)}
+            </p>
+          )}
+          {extraHashtags.length > 0 && (
+            <div className="flex flex-wrap gap-x-2 gap-y-1 mt-2">
+              {extraHashtags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openHashtag(tag);
+                  }}
+                  className="text-primary hover:underline cursor-pointer font-semibold text-[14px] bg-transparent border-0 p-0"
+                >
+                  #{tag}
+                </button>
+              ))}
             </div>
           )}
-        </button>
-      </div>
+        </div>
+      )}
 
-      {/* Post Content */}
-      <div className="px-4 sm:px-5 pb-3 " >
-        {/* Primary Text Content */}
-        {mainDisplayContent && (
-          <div className="mb-2">
-            <p className={`text-text-base leading-relaxed tracking-tight whitespace-pre-wrap select-text ${isTextOnly ? 'text-[18px] font-normal' : 'text-[17px] font-medium'}`}>
-              {mainDisplayContent}
-            </p>
-          </div>
-        )}
-
-        {/* Secondary Caption (if exists) */}
-        {shouldShowSecondary && (
-          <div className="mb-2">
-            <p className="text-text-base/80 text-[14px] leading-relaxed whitespace-pre-wrap">
-              {secondaryCaption}
-            </p>
-          </div>
-        )}
-
-        {/* Hashtags Row */}
-        {hashtags.length > 0 && (
-          <div className="flex flex-wrap gap-x-2 mb-3">
-            {hashtags.map((tag: string, i: number) => (
-              <span key={i} className="text-primary hover:underline cursor-pointer font-medium text-[14px]">{tag}</span>
-            ))}
-          </div>
-        )}
-
-        {/* Media Block */}
-        {!isTextOnly && (post.media_url || post.video_url || (post.media && post.media.length > 0)) && (
-          <div
-            className="w-full rounded-[16px] overflow-hidden bg-bg-base border border-border-base/50 cursor-pointer relative group/media aspect-auto max-h-[70vh] flex items-center justify-center"
-            onClick={() => onImageClick?.(post)}
-          >
-            <MediaRenderer post={post} mode="feed" />
-          </div>
-        )}
-      </div>
-
-      {/* Footer - Optimized Actions */}
-      <div className="px-4 sm:px-5 py-3 border-t border-border-base/30 flex items-center justify-between">
+      {/* Footer - Actions (matches Instagram layout for media posts) */}
+      <div className="px-4 sm:px-5 pt-2 pb-2 flex items-center justify-between">
         <div className="flex items-center gap-6">
           {/* Like */}
           <button
@@ -270,7 +386,6 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
             <div className="p-2 rounded-full transition-colors">
               <Heart className={`w-6 h-6 sm:w-5 sm:h-5 ${liked ? 'fill-red-500 stroke-red-500' : 'stroke-current'}`} />
             </div>
-            <span className="text-[14px] font-bold">{likeCount > 0 ? likeCount : ''}</span>
           </button>
 
           {/* Comment */}
@@ -281,7 +396,6 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
             <div className="p-2 rounded-full transition-colors">
               <MessageCircle className="w-6 h-6 sm:w-5 sm:h-5" />
             </div>
-            <span className="text-[14px] font-bold">{commentsCount > 0 ? commentsCount : ''}</span>
           </button>
 
           {/* Share */}
@@ -296,7 +410,7 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
         </div>
 
         {/* Save (Bookmark) */}
-        <motion.button 
+        <motion.button
           whileHover={{ scale: 1.15 }}
           whileTap={{ scale: 0.9 }}
           onClick={handleSave}
@@ -305,14 +419,72 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
             hover:bg-primary/5
           `}
         >
-          {/* Subtle glow on hover */}
           <div className="absolute inset-0 rounded-full bg-primary/0 group-hover:bg-primary/10 transition-colors" />
-          
-          <Bookmark 
-            className={`w-6 h-6 sm:w-5 sm:h-5 transition-all duration-300 ${saved ? 'fill-current' : 'stroke-current'}`} 
+          <Bookmark
+            className={`w-6 h-6 sm:w-5 sm:h-5 transition-all duration-300 ${saved ? 'fill-current' : 'stroke-current'}`}
           />
         </motion.button>
       </div>
+
+      {/* Likes Count */}
+      {likeCount > 0 && (
+        <div className="px-4 sm:px-5 mb-1">
+          <span className="text-[13.5px] font-semibold text-text-base">
+            {likeCount.toLocaleString()} {likeCount === 1 ? 'like' : 'likes'}
+          </span>
+        </div>
+      )}
+
+      {/* Media post caption below actions & likes (Instagram style) */}
+      {!isTextOnly && (mainDisplayContent || shouldShowSecondary || extraHashtags.length > 0) && (
+        <div className="px-4 sm:px-5 pb-1 min-w-0 max-w-full">
+          {(mainDisplayContent || shouldShowSecondary) && (
+            <p className="text-text-base text-[14.5px] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text">
+              <span
+                className="font-bold cursor-pointer hover:underline mr-1.5"
+                onClick={() => navigate(`/dashboard/user/${post.user_id}`)}
+              >
+                {post.username}
+              </span>
+              {mainDisplayContent && renderRichText(mainDisplayContent)}
+              {shouldShowSecondary && (
+                <span className="block text-text-base/80 text-[14px] mt-1">
+                  {renderRichText(secondaryCaption)}
+                </span>
+              )}
+            </p>
+          )}
+          {extraHashtags.length > 0 && (
+            <div className="flex flex-wrap gap-x-2 gap-y-1 mt-1.5">
+              {extraHashtags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openHashtag(tag);
+                  }}
+                  className="text-primary hover:underline cursor-pointer font-semibold text-[14px] bg-transparent border-0 p-0"
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Comments Link */}
+      {commentsCount > 0 && (
+        <div className="px-4 sm:px-5 pb-3">
+          <button
+            onClick={() => setIsCommentsOpen(true)}
+            className="text-[13.5px] text-text-muted hover:text-text-base cursor-pointer"
+          >
+            View {commentsCount === 1 ? '1 comment' : `all ${commentsCount} comments`}
+          </button>
+        </div>
+      )}
 
       {/* Modals */}
       <CommentsModal
@@ -331,7 +503,7 @@ const PostCard: FC<PostCardProps> = ({ post, currentUserID, onDelete, onImageCli
       <ShareModal
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
-        shareUrl={`${window.location.origin}/posts/${post.id}`}
+        shareUrl={`${window.location.origin}/dashboard/home?post=${post.id}`}
         title={`post by @${post.username}`}
         contentId={post.id}
         contentType="post"

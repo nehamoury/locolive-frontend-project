@@ -12,11 +12,13 @@ export function StatusPill({ status }: { status?: string }) {
   const ok = status === 'ok';
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
-        ok ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600'
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-medium border uppercase tracking-wider ${
+        ok
+          ? 'bg-[#14CA74]/15 text-[#14CA74] border-[#14CA74]/25'
+          : 'bg-[#FF5A65]/15 text-[#FF5A65] border-[#FF5A65]/25'
       }`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'bg-green-500' : 'bg-red-500'}`} />
+      <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'bg-[#14CA74]' : 'bg-[#FF5A65]'}`} />
       {status ?? 'unknown'}
     </span>
   );

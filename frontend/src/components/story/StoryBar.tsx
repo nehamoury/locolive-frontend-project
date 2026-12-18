@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
 import { getMediaUrl, FALLBACKS } from '../../utils/media';
+import { isStoryAd } from '../../types/ad';
 
 interface StoryBarProps {
   stories: any[];
@@ -11,11 +12,22 @@ interface StoryBarProps {
 
 
 const StoryBar = ({ stories = [], user, onCreateStory, onStoryClick }: StoryBarProps) => {
-  const myStories = (stories || []).filter(s => s && s.username === user?.username);
-  const otherStories = (stories || []).filter(s => s && s.username !== user?.username);
+  const allStories = (stories || []).filter(Boolean);
+  const adStories = allStories.filter(s => isStoryAd(s));
+  const myStories = allStories.filter(s => !isStoryAd(s) && s.username === user?.username);
+  const otherStories = allStories.filter(s => !isStoryAd(s) && s.username !== user?.username);
   const uniqueOtherStories = Array.from(
     new Map(otherStories.filter(s => s && s.username).map(s => [s.username, s])).values()
   );
+
+  // Insert each ad after the 4th other story, matching the server order.
+  const orderedOthers: any[] = [];
+  let adIdx = 0;
+  uniqueOtherStories.forEach((story, idx) => {
+    orderedOthers.push(story);
+    if (idx === 3 && adStories[adIdx]) { orderedOthers.push(adStories[adIdx]); adIdx++; }
+  });
+  while (adIdx < adStories.length) { orderedOthers.push(adStories[adIdx]); adIdx++; }
 
   const getViewedStatus = (username: string) =>
     localStorage.getItem(`story_viewed_${username}`) === 'true';
@@ -68,9 +80,38 @@ const StoryBar = ({ stories = [], user, onCreateStory, onStoryClick }: StoryBarP
       </div>
 
       {/* ── Other Stories ── */}
-      {uniqueOtherStories.map((story, index) => {
+      {orderedOthers.map((story, index) => {
+        if (isStoryAd(story)) {
+          const mediaUrl = story.ad_media_url ? getMediaUrl(story.ad_media_url) : '';
+          const label = story.ad_advertiser_name || 'Sponsored';
+          return (
+            <div
+              key={`ad-${story.ad_token}`}
+              data-testid="story-ad-circle"
+              onClick={() => {
+                const base = uniqueOtherStories[3] ? stories.filter(s => !isStoryAd(s) && s.username === uniqueOtherStories[3].username) : [];
+                const list = base.length ? [...base, story] : [story];
+                onStoryClick(list, list.length - 1);
+              }}
+              className="flex flex-col items-center gap-2 flex-shrink-0 group cursor-pointer w-[80px] sm:w-[88px]"
+            >
+              <div className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full transition-all duration-300 group-hover:scale-105 group-hover:-translate-y-1 active:scale-95 relative p-[2.5px] bg-amber-400">
+                <div className="w-full h-full rounded-full bg-white dark:bg-bg-card p-[2px] overflow-hidden">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-bg-base">
+                    {mediaUrl ? (
+                      <img src={mediaUrl} alt={label} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-amber-100 text-amber-700 font-black text-lg">S</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <span className="text-[10px] font-medium tracking-wider text-center w-full truncate text-text-muted">Sponsored</span>
+            </div>
+          );
+        }
         const isViewed = getViewedStatus(story.username);
-        const thisUserStories = stories.filter(s => s.username === story.username);
+        const thisUserStories = stories.filter(s => !isStoryAd(s) && s.username === story.username);
 
         return (
           <div

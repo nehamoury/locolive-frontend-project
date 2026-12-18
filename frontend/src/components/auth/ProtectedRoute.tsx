@@ -48,9 +48,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     return <>{children}</>;
   }
 
-  // Check admin privileges if required
-  // Keep this in sync with the backend adminMiddleware (admin role only).
-  if (requireAdmin && user.role !== 'admin') {
+  // Check admin privileges if required. Keep this in sync with the backend
+  // adminMiddleware, which admits every admin-panel role; the API then checks
+  // the exact permission for each route.
+  const ADMIN_ROLES = ['admin', 'super_admin', 'moderator', 'support_admin', 'content_admin', 'analytics_admin'];
+  if (requireAdmin && !ADMIN_ROLES.includes(user.role ?? '')) {
     return <Navigate to="/dashboard/home" replace />;
   }
 

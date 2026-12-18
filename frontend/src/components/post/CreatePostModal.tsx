@@ -1,10 +1,14 @@
 import { useState, useRef, type FC, useEffect } from 'react';
-import { X, Camera, Type, MapPin, Zap, Clock, Video } from 'lucide-react';
+import { X, ArrowLeft, Camera, Type, MapPin, Zap, Clock, Video, ImageIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '../../services/api';
 import UniversalCropModal from '../ui/UniversalCropModal';
 import { uploadManager } from '../../sdk/UploadSDK';
 import type { UploadState } from '../../sdk/UploadSDK/Types';
+import { useAuth } from '../../context/AuthContext';
+import { getMediaUrl } from '../../utils/media';
+import { cropToFile } from '../../utils/cropImage';
+import type { Area } from 'react-easy-crop';
 
 interface CreatePostModalProps {
   isOpen: boolean;
@@ -14,36 +18,78 @@ interface CreatePostModalProps {
 }
 
 type PostType = 'story' | 'post' | 'reel';
+type Step = 1 | 2 | 3;
+
+interface CropSettings {
+  ratio: string;
+  zoom: number;
+  position: { x: number; y: number };
+  pixelCrop?: Area;
+}
+
+const RATIOS = [
+  { label: 'Original', value: 'original', aspect: null },
+  { label: '1:1', value: '1/1', aspect: 1 },
+  { label: '4:5', value: '4/5', aspect: 4 / 5 },
+  { label: '16:9', value: '16/9', aspect: 16 / 9 },
+  { label: '9:16', value: '9/16', aspect: 9 / 16 },
+];
+
+const MAX_CAPTION = 2200;
 
 const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess, onRequestReelModal }) => {
+  const { user } = useAuth();
+  const [step, setStep] = useState<Step>(1);
   const [postType, setPostType] = useState<PostType>(() => {
     return (localStorage.getItem('draft_postType') as PostType) || 'post';
   });
   const [mediaType, setMediaType] = useState<'image' | 'video' | 'text'>('image');
   const [caption, setCaption] = useState(() => localStorage.getItem('draft_caption') || '');
   const [bodyText, setBodyText] = useState(() => localStorage.getItem('draft_bodyText') || '');
+  const [locationName, setLocationName] = useState(() => localStorage.getItem('draft_location') || '');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadState, setUploadState] = useState<UploadState>('preparing');
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [error, setError] = useState('');
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
+  const [cropSettings, setCropSettings] = useState<CropSettings>({ ratio: 'original', zoom: 1, position: { x: 0, y: 0 } });
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     localStorage.setItem('draft_postType', postType);
     localStorage.setItem('draft_caption', caption);
     localStorage.setItem('draft_bodyText', bodyText);
-  }, [postType, caption, bodyText]);
-  const [locationName, setLocationName] = useState('');
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadState, setUploadState] = useState<UploadState>("preparing");
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [error, setError] = useState('');
-  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
-  const [cropSettings, setCropSettings] = useState<any>({ ratio: 'original', zoom: 1, position: { x: 0, y: 0 } });
-  const fileInputRef = useRef<HTMLInputElement>(null);
+    localStorage.setItem('draft_location', locationName);
+  }, [postType, caption, bodyText, locationName]);
 
   useEffect(() => {
     if (!isOpen) {
-      setPostType('post');
+      setStep(1);
+    } else {
+      setStep(1);
+      setError('');
     }
   }, [isOpen]);
+
+  const resetMedia = () => {
+    if (mediaPreview) URL.revokeObjectURL(mediaPreview);
+    setMediaFile(null);
+    setMediaPreview(null);
+    setCropSettings({ ratio: 'original', zoom: 1, position: { x: 0, y: 0 } });
+  };
+
+  const handleClose = () => {
+    if (uploading) return;
+    resetMedia();
+    setCaption('');
+    setBodyText('');
+    setLocationName('');
+    setError('');
+    onClose();
+  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -51,16 +97,73 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
     setMediaFile(file);
     setMediaPreview(URL.createObjectURL(file));
     setMediaType(file.type.startsWith('video') ? 'video' : 'image');
+    setCropSettings({ ratio: postType === 'story' ? '9/16' : 'original', zoom: 1, position: { x: 0, y: 0 } });
+    setError('');
+    if (file.type.startsWith('image/')) setIsCropModalOpen(true);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      setError('Please choose an image or a video.');
+      return;
+    }
+    setMediaFile(file);
+    setMediaPreview(URL.createObjectURL(file));
+    setMediaType(file.type.startsWith('video') ? 'video' : 'image');
     setCropSettings({ ratio: 'original', zoom: 1, position: { x: 0, y: 0 } });
+    setError('');
+  };
+
+  const openCropper = (ratio?: string) => {
+    if (ratio) setCropSettings((prev) => ({ ...prev, ratio }));
     setIsCropModalOpen(true);
   };
 
+  const handleTypeChange = (key: PostType) => {
+    if (key === 'reel' && onRequestReelModal) {
+      onRequestReelModal();
+      return;
+    }
+    setPostType(key);
+    setStep(1);
+  };
+
+  const goNext = () => {
+    if (step === 1) {
+      if (mediaType === 'text') {
+        if (!bodyText.trim()) {
+          setError('Please write something for your text post.');
+          return;
+        }
+      } else if (!mediaFile) {
+        setError('Please select an image or video first.');
+        return;
+      }
+      setError('');
+      if (mediaType === 'image' && mediaFile) {
+        openCropper(cropSettings.ratio);
+        return;
+      }
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      setError('');
+      setStep(3);
+    }
+  };
+
   const handleSubmit = async () => {
+    if (uploading) return;
     if (mediaType !== 'text' && !mediaFile) {
       setError('Please select an image or video.');
       return;
     }
-    if (mediaType === 'text' && !bodyText.trim()) {
+    if (mediaType === 'text' && bodyText.trim() === '') {
       setError('Please write something for your text post.');
       return;
     }
@@ -70,38 +173,28 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
 
     try {
       let mediaUrl = '';
+      const hasMedia = mediaType !== 'text' && !!mediaFile;
 
-      // Upload media if present
-      if (mediaFile) {
-        let fileToUpload = mediaFile;
-
-        // Apply crop if it's an image and not original
-        if (mediaType === 'image' && mediaPreview && (cropSettings.ratio !== 'original' || cropSettings.zoom !== 1)) {
-          try {
-            console.log('Applying crop settings:', cropSettings);
-          } catch (err) {
-            console.error('Crop failed, using original', err);
-          }
-        }
+      if (hasMedia && mediaFile) {
+        const fileToUpload =
+          mediaType === 'image' ? await cropToFile(mediaFile, cropSettings.pixelCrop) : mediaFile;
 
         const result = await uploadManager.startUpload(
           fileToUpload,
-          mediaType as "image" | "video",
-          { context: postType === "story" ? "story" : "feed" },
+          mediaType as 'image' | 'video',
+          { context: postType === 'story' ? 'story' : 'feed' },
           (event) => {
             setUploadState(event.state);
-            if (event.percent !== undefined) {
-               setUploadProgress(event.percent);
-            }
+            if (event.percent !== undefined) setUploadProgress(event.percent);
           }
         );
 
         mediaUrl = result.url;
-        // Optional: you can extract blurhash, width, height from result.metadata here
       }
 
-      // Get current location for stories
-      let lat = 28.6139, lng = 77.2090, hasLocation = false;
+      let lat = 28.6139;
+      let lng = 77.209;
+      let hasLocation = false;
       if (postType === 'story') {
         try {
           const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
@@ -110,8 +203,14 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
           lat = pos.coords.latitude;
           lng = pos.coords.longitude;
           hasLocation = true;
-        } catch { /* use defaults */ }
+        } catch {
+          /* use defaults */
+        }
       }
+
+      const cropPoly = cropSettings.pixelCrop
+        ? { ratio: cropSettings.ratio, zoom: cropSettings.zoom, position: cropSettings.position }
+        : undefined;
 
       if (postType === 'story') {
         await api.post('/stories', {
@@ -120,12 +219,12 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
           caption,
           latitude: lat,
           longitude: lng,
-          crop_settings: cropSettings,
+          crop_settings: cropPoly,
           expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         });
       } else {
         await api.post('/posts', {
-          media_url: mediaUrl || 'text',
+          media_url: mediaType === 'text' ? '' : mediaUrl,
           media_type: mediaType,
           caption,
           body_text: bodyText,
@@ -133,23 +232,19 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
           has_location: hasLocation,
           latitude: lat,
           longitude: lng,
-          crop_settings: cropSettings,
+          crop_settings: cropPoly,
         });
       }
 
-      // Clear draft
-      localStorage.removeItem('draft_postType');
-      localStorage.removeItem('draft_caption');
-      localStorage.removeItem('draft_bodyText');
+      ['draft_postType', 'draft_caption', 'draft_bodyText', 'draft_location'].forEach((key) =>
+        localStorage.removeItem(key)
+      );
 
-      // Reset state
       setCaption('');
       setBodyText('');
       setLocationName('');
-      setMediaFile(null);
-      setMediaPreview(null);
+      resetMedia();
       onSuccess?.();
-      // Reload page to show new post immediately as requested by user
       window.location.reload();
     } catch (err: any) {
       setError(err.response?.data?.error || 'Something went wrong. Please try again.');
@@ -158,25 +253,9 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
     }
   };
 
-  const handleClose = () => {
-    if (!uploading) {
-      setCaption('');
-      setBodyText('');
-      setLocationName('');
-      setMediaFile(null);
-      setMediaPreview(null);
-      setError('');
-      onClose();
-    }
-  };
-
-  const handleTypeChange = (key: PostType) => {
-    if (key === 'reel' && onRequestReelModal) {
-      onRequestReelModal();
-      return;
-    }
-    setPostType(key);
-  };
+  const activeRatio = RATIOS.find((r) => r.value === cropSettings.ratio) || RATIOS[0];
+  const username = user?.username || 'you';
+  const avatar = user?.avatar_url ? getMediaUrl(user.avatar_url) : '';
 
   return (
     <AnimatePresence>
@@ -189,196 +268,287 @@ const CreatePostModal: FC<CreatePostModalProps> = ({ isOpen, onClose, onSuccess,
           onClick={(e) => e.target === e.currentTarget && handleClose()}
         >
           <motion.div
-            initial={{ y: 60, opacity: 0, scale: 0.97 }}
+            initial={{ y: 40, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 60, opacity: 0, scale: 0.97 }}
+            exit={{ y: 40, opacity: 0, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="bg-white rounded-none md:rounded-[32px] w-full md:max-w-lg h-full md:h-auto md:max-h-[90vh] overflow-hidden shadow-2xl flex flex-col"
+            className="bg-bg-card rounded-none md:rounded-2xl w-full md:max-w-xl h-full md:h-auto md:max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-border-base"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-50">
-              <h2 className="text-lg font-black text-gray-900 tracking-tight">Create</h2>
-              <button
-                onClick={handleClose}
-                className="w-9 h-9 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
-              >
-                <X className="w-4 h-4 text-gray-600" />
-              </button>
+            <div className="grid grid-cols-3 items-center px-4 py-3 border-b border-border-base">
+              <div className="flex items-center">
+                {step > 1 ? (
+                  <button
+                    onClick={() => setStep((step === 3 ? 2 : 1) as Step)}
+                    className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-bg-base transition-colors"
+                    aria-label="Back"
+                  >
+                    <ArrowLeft className="w-5 h-5 text-text-base" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleClose}
+                    className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-bg-base transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-5 h-5 text-text-base" />
+                  </button>
+                )}
+              </div>
+              <h2 className="text-base font-bold text-text-base text-center">
+                {step === 1 ? 'Create new post' : step === 2 ? 'Crop' : 'New post'}
+              </h2>
+              <div className="flex justify-end">
+                {step < 3 ? (
+                  <button
+                    onClick={goNext}
+                    disabled={mediaType !== 'text' && !mediaFile}
+                    className="text-sm font-bold text-[#3897F0] disabled:text-text-muted disabled:cursor-not-allowed hover:opacity-80"
+                  >
+                    Next
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSubmit}
+                    disabled={uploading}
+                    className="text-sm font-bold text-[#3897F0] disabled:text-text-muted disabled:cursor-not-allowed hover:opacity-80"
+                  >
+                    {uploading ? 'Sharing...' : 'Share'}
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="px-6 py-5 space-y-5 flex-1 overflow-y-auto no-scrollbar pb-32 md:pb-10">
-              {/* Type Switcher: Story vs Post vs Reel */}
-              <div className="flex gap-2 p-1 bg-gray-100 rounded-2xl">
-                {([
-                  { key: 'story', label: 'Story', icon: Zap },
-                  { key: 'post', label: 'Post', icon: Clock },
-                  { key: 'reel', label: 'Reel', icon: Video },
-                ] as const).map(({ key, label, icon: Icon }) => (
-                  <button
-                    key={key}
-                    onClick={() => handleTypeChange(key as PostType)}
-                    className={`flex-1 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${postType === key
-                      ? 'bg-white shadow-sm text-gray-900'
-                      : 'text-gray-400 hover:text-gray-700'
-                      }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
+            <div className="px-4 md:px-6 py-5 flex-1 overflow-y-auto no-scrollbar">
+              {/* Step 1: select */}
+              {step === 1 && (
+                <div className="space-y-4">
+                  <div className="flex gap-2 p-1 bg-bg-base rounded-xl">
+                    {([
+                      { key: 'story', label: 'Story', icon: Zap },
+                      { key: 'post', label: 'Post', icon: Clock },
+                      { key: 'reel', label: 'Reel', icon: Video },
+                    ] as const).map(({ key, label, icon: Icon }) => (
+                      <button
+                        key={key}
+                        onClick={() => handleTypeChange(key as PostType)}
+                        className={`flex-1 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+                          postType === key ? 'bg-bg-card shadow-sm text-text-base' : 'text-text-muted hover:text-text-base'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Type badge info */}
-              <p className="text-xs text-gray-400 text-center font-medium">
-                {postType === 'story'
-                  ? '⚡ Stories disappear after 24 hours'
-                  : '📌 Posts stay on your profile forever'}
-              </p>
+                  <div className="flex gap-2">
+                    {(['image', 'video', 'text'] as const).map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => {
+                          setMediaType(t);
+                          if (t === 'text') resetMedia();
+                        }}
+                        className={`flex-1 py-1.5 rounded-full text-xs font-bold capitalize transition-all ${
+                          mediaType === t
+                            ? 'bg-[#3897F0] text-white'
+                            : 'bg-bg-base text-text-muted hover:text-text-base'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Media Type */}
-              <div className="flex gap-2">
-                {(['image', 'video', 'text'] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setMediaType(t)}
-                    className={`flex-1 py-2 rounded-full text-xs font-bold capitalize transition-all ${mediaType === t
-                      ? 'bg-gradient-to-r from-[#FF3B8E] to-[#A436EE] text-white shadow-md'
-                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                      }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-
-              {/* Media Upload Zone */}
-              {mediaType !== 'text' && (
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="aspect-[4/3] rounded-[24px] bg-gray-50 border-2 border-dashed border-gray-200 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-100 transition-colors overflow-hidden relative"
-                >
-                  {mediaPreview ? (
-                    <div className="w-full h-full relative group">
-                      {mediaType === 'video' ? (
-                        <video src={mediaPreview} className="w-full h-full object-cover transition-all" style={{ transform: `scale(${cropSettings.zoom}) translate(${cropSettings.position.x / 10}px, ${cropSettings.position.y / 10}px)`, aspectRatio: cropSettings.ratio === 'original' ? 'auto' : cropSettings.ratio }} muted />
-                      ) : (
-                        <img src={mediaPreview} alt="Preview" className="w-full h-full object-cover transition-all" style={{ transform: `scale(${cropSettings.zoom}) translate(${cropSettings.position.x / 10}px, ${cropSettings.position.y / 10}px)`, aspectRatio: cropSettings.ratio === 'original' ? 'auto' : cropSettings.ratio }} />
-                      )}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center gap-3">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setIsCropModalOpen(true); }}
-                          className="px-6 py-2.5 bg-white text-black font-black uppercase tracking-widest text-[10px] rounded-full hover:scale-105 active:scale-95 transition-all"
-                        >
-                          Edit Frame
-                        </button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
-                          className="px-6 py-2.5 bg-white/20 backdrop-blur-md text-white font-black uppercase tracking-widest text-[10px] rounded-full hover:scale-105 active:scale-95 transition-all border border-white/30"
-                        >
-                          Change
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
+                  {mediaType !== 'text' ? (
                     <>
-                      <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm mb-3">
-                        <Camera className="w-7 h-7 text-gray-300" />
+                      <div
+                        onClick={() => fileInputRef.current?.click()}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setDragActive(true);
+                        }}
+                        onDragLeave={() => setDragActive(false)}
+                        onDrop={handleDrop}
+                        className={`aspect-square rounded-xl border-2 border-dashed flex flex-col items-center justify-center cursor-pointer transition-colors overflow-hidden relative ${
+                          dragActive ? 'border-[#3897F0] bg-[#3897F0]/5' : 'border-border-base bg-bg-base hover:bg-bg-base/70'
+                        }`}
+                      >
+                        <div className="w-16 h-16 rounded-full bg-bg-card flex items-center justify-center mb-3 shadow-sm">
+                          {mediaType === 'video' ? (
+                            <Video className="w-7 h-7 text-text-muted" />
+                          ) : (
+                            <Camera className="w-7 h-7 text-text-muted" />
+                          )}
+                        </div>
+                        <p className="text-sm font-bold text-text-base">Select from computer</p>
+                        <p className="text-xs text-text-muted mt-1">or drag a file here</p>
+                        <p className="text-[11px] text-text-muted mt-3">
+                          {mediaType === 'video' ? 'MP4, MOV' : 'JPG, PNG, WEBP'}
+                        </p>
                       </div>
-                      <p className="text-sm font-bold text-gray-400">Tap to upload</p>
-                      <p className="text-xs text-gray-300 mt-1">
-                        {mediaType === 'video' ? 'Video file' : 'JPG, PNG, WEBP'}
-                      </p>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept={mediaType === 'video' ? 'video/*' : 'image/*'}
+                        className="hidden"
+                        onChange={handleFileSelect}
+                      />
                     </>
+                  ) : (
+                    <div className="rounded-xl bg-bg-base border border-border-base p-5 min-h-[200px]">
+                      <Type className="w-5 h-5 text-text-muted mb-3" />
+                      <textarea
+                        value={bodyText}
+                        onChange={(e) => setBodyText(e.target.value)}
+                        placeholder="What's on your mind?"
+                        className="w-full bg-transparent resize-none outline-none text-text-base font-medium text-lg placeholder:text-text-muted"
+                        rows={6}
+                        maxLength={MAX_CAPTION}
+                      />
+                    </div>
                   )}
-                </div>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={mediaType === 'video' ? 'video/*' : 'image/*'}
-                className="hidden"
-                onChange={handleFileSelect}
-              />
 
-              {/* Text post area */}
-              {mediaType === 'text' && (
-                <div className="rounded-[24px] bg-gradient-to-br from-pink-50 to-purple-50 border border-pink-100 p-6 min-h-[180px]">
-                  <Type className="w-5 h-5 text-pink-300 mb-3" />
-                  <textarea
-                    value={bodyText}
-                    onChange={(e) => setBodyText(e.target.value)}
-                    placeholder="What's on your mind?"
-                    className="w-full bg-transparent resize-none outline-none text-gray-800 font-medium text-lg placeholder:text-gray-300"
-                    rows={5}
-                    maxLength={500}
-                  />
+                  <p className="text-xs text-text-muted text-center">
+                    {postType === 'story' ? 'Stories disappear after 24 hours' : 'Posts stay on your profile'}
+                  </p>
                 </div>
               )}
 
-              {/* Caption (for both media and text posts) */}
-              <textarea
-                value={caption}
-                onChange={(e) => setCaption(e.target.value)}
-                placeholder={mediaType === 'text' ? "Add hashtags or description (optional)..." : "Write a caption..."}
-                className="w-full px-4 py-3 rounded-2xl bg-gray-50 border border-gray-100 text-sm text-gray-700 placeholder:text-gray-300 resize-none outline-none focus:ring-2 focus:ring-pink-200 transition-all"
-                rows={3}
-                maxLength={500}
-              />
+              {/* Step 2: edit */}
+              {step === 2 && mediaPreview && (
+                <div className="space-y-4">
+                  <div className="flex justify-center">
+                    <div
+                      className="bg-black rounded-lg overflow-hidden flex items-center justify-center w-full max-w-md"
+                      style={{ aspectRatio: activeRatio.aspect ?? 1 }}
+                    >
+                      {mediaType === 'video' ? (
+                        <video src={mediaPreview} className="w-full h-full object-contain" muted loop autoPlay playsInline />
+                      ) : (
+                        <img src={mediaPreview} alt="Preview" className="w-full h-full object-contain" />
+                      )}
+                    </div>
+                  </div>
 
-              {/* Location (Posts only) */}
-              {postType === 'post' && (
-                <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-gray-50 border border-gray-100">
-                  <MapPin className="w-4 h-4 text-gray-300 flex-shrink-0" />
-                  <input
-                    type="text"
-                    value={locationName}
-                    onChange={(e) => setLocationName(e.target.value)}
-                    placeholder="Add location (optional)"
-                    className="flex-1 bg-transparent outline-none text-sm text-gray-700 placeholder:text-gray-300"
-                  />
+                  <div className="flex items-center justify-center gap-4 text-text-base">
+                    <button
+                      onClick={() => setIsCropModalOpen(true)}
+                      className="flex flex-col items-center gap-1.5 px-3 py-2 rounded-lg hover:bg-bg-base transition-colors"
+                    >
+                      <ImageIcon className="w-5 h-5" />
+                      <span className="text-[11px] font-semibold">Crop</span>
+                    </button>
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex flex-col items-center gap-1.5 px-3 py-2 rounded-lg hover:bg-bg-base transition-colors"
+                    >
+                      <Camera className="w-5 h-5" />
+                      <span className="text-[11px] font-semibold">Change</span>
+                    </button>
+                  </div>
+
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar justify-center">
+                    {RATIOS.map((r) => (
+                      <button
+                        key={r.value}
+                        onClick={() => {
+                          setCropSettings((prev) => ({ ...prev, ratio: r.value, pixelCrop: undefined, zoom: 1, position: { x: 0, y: 0 } }));
+                          if (mediaType === 'image') openCropper(r.value);
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+                          cropSettings.ratio === r.value
+                            ? 'bg-[#3897F0] text-white'
+                            : 'bg-bg-base text-text-muted hover:text-text-base'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              {/* Error */}
-              {error && (
-                <p className="text-sm text-red-500 font-medium text-center px-2">{error}</p>
+              {/* Step 3: caption */}
+              {step === 3 && (
+                <div className="space-y-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-full bg-bg-base overflow-hidden shrink-0 flex items-center justify-center">
+                      {avatar ? (
+                        <img src={avatar} alt={username} className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-sm font-bold text-text-base">{username.slice(0, 1).toUpperCase()}</span>
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-bold text-text-base mb-1">{username}</p>
+                      <textarea
+                        value={caption}
+                        onChange={(e) => setCaption(e.target.value)}
+                        placeholder="Write a caption..."
+                        className="w-full bg-transparent resize-none outline-none text-sm text-text-base placeholder:text-text-muted"
+                        rows={5}
+                        maxLength={MAX_CAPTION}
+                        autoFocus
+                      />
+                      <p className="text-[11px] text-text-muted text-right">{caption.length}/{MAX_CAPTION}</p>
+                    </div>
+                  </div>
+
+                  {postType === 'post' && (
+                    <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-bg-base border border-border-base">
+                      <MapPin className="w-4 h-4 text-text-muted shrink-0" />
+                      <input
+                        type="text"
+                        value={locationName}
+                        onChange={(e) => setLocationName(e.target.value)}
+                        placeholder="Add location"
+                        className="flex-1 bg-transparent outline-none text-sm text-text-base placeholder:text-text-muted"
+                      />
+                    </div>
+                  )}
+
+                  {error && <p className="text-sm text-red-500 font-medium text-center">{error}</p>}
+
+                  <button
+                    onClick={handleSubmit}
+                    disabled={uploading}
+                    className="w-full py-3.5 bg-[#3897F0] text-white rounded-xl font-bold text-base disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                  >
+                    {uploading ? (
+                      <span className="flex items-center gap-2 justify-center">
+                        <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
+                        {uploadState === 'compressing' && 'Optimizing...'}
+                        {uploadState === 'uploading' && `Uploading ${uploadProgress}%...`}
+                        {uploadState === 'processing' && 'Finishing up...'}
+                        {!['compressing', 'uploading', 'processing'].includes(uploadState) && 'Preparing...'}
+                      </span>
+                    ) : postType === 'story' ? (
+                      'Share Story'
+                    ) : (
+                      'Share Post'
+                    )}
+                  </button>
+                </div>
               )}
 
-              {/* Submit */}
-              <button
-                onClick={handleSubmit}
-                disabled={uploading}
-                className="w-full py-4 bg-gradient-to-r from-[#FF3B8E] to-[#A436EE] text-white rounded-full font-bold text-base shadow-lg shadow-pink-100 hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              >
-                {uploading ? (
-                  <span className="flex items-center gap-2 justify-center">
-                    <span className="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full" />
-                    {uploadState === "preparing" && "Preparing media..."}
-                    {uploadState === "validating" && "Validating..."}
-                    {uploadState === "compressing" && "Optimizing for faster upload..."}
-                    {uploadState === "extracting_thumbnail" && "Extracting thumbnail..."}
-                    {uploadState === "generating_blurhash" && "Generating blurhash..."}
-                    {uploadState === "uploading" && `Uploading ${uploadProgress}%...`}
-                    {uploadState === "processing" && "Finishing up..."}
-                    {!["preparing", "validating", "compressing", "extracting_thumbnail", "generating_blurhash", "uploading", "processing"].includes(uploadState) && "Publishing..."}
-                  </span>
-                )
-                  : postType === 'story'
-                    ? '⚡ Share Story'
-                    : '📌 Share Post'}
-              </button>
+              {error && step !== 3 && <p className="text-sm text-red-500 font-medium text-center mt-3">{error}</p>}
             </div>
           </motion.div>
         </motion.div>
       )}
+
       {mediaFile && (
         <UniversalCropModal
+          key={`${mediaPreview}-${cropSettings.ratio}-${String(isCropModalOpen)}`}
           isOpen={isCropModalOpen}
           file={mediaFile}
-          initialRatio={postType === 'story' || postType === 'reel' ? '9/16' : 'original'}
+          initialRatio={cropSettings.ratio}
           onConfirm={(settings) => {
             setCropSettings(settings);
             setIsCropModalOpen(false);
+            setStep(2);
           }}
           onCancel={() => setIsCropModalOpen(false)}
         />

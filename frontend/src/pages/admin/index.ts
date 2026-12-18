@@ -7,3 +7,6 @@ export { Reels } from './Reels';
 export { Reports } from './Reports';
 export { Notifications } from './Notifications';
 export { Settings } from './Settings';
+export { Analytics } from './Analytics';
+export { Roles } from './Roles';
+export { Ads } from './Ads';

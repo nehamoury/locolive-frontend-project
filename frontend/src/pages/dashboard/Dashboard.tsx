@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Routes, Route, useNavigate, useParams, useLocation, Navigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, Home, User, MessageSquare, Plus, Search, Bell, MapPin, Clapperboard } from 'lucide-react';
@@ -12,6 +12,7 @@ import { toast } from 'react-hot-toast';
 import Sidebar from '../../components/layout/Sidebar';
 import RightSidebar from '../../components/layout/RightSidebar';
 import HomeView from './HomeView';
+import NearbyFeedView from './NearbyFeedView';
 import { Profile } from './Profile';
 import NotificationsView from './NotificationsView';
 import ConnectionsView from './ConnectionsView';
@@ -22,6 +23,7 @@ import ExplorePage from './ExplorePage';
 import ReelsView from '../../components/reels/ReelsView';
 import MapPage from './MapPage';
 import SavedView from './SavedView';
+import HashtagView from './HashtagView';
 import { useGeolocation } from '../../hooks/useGeolocation';
 import { getMediaUrl } from '../../utils/media';
 
@@ -130,6 +132,7 @@ const Dashboard = () => {
   const [isCreateReelModalOpen, setIsCreateReelModalOpen] = useState(false);
   const [stories, setStories] = useState<any[]>([]);
   const [loadingStories, setLoadingStories] = useState(false);
+  const lastStoryFetch = useRef<{ key: string, at: number }>({ key: '', at: 0 });
   const [viewingStories, setViewingStories] = useState<any[]>([]);
   const [viewingStoryIndex, setViewingStoryIndex] = useState<number | null>(null);
   const [isSyncingStats, setIsSyncingStats] = useState(false);
@@ -194,13 +197,24 @@ const Dashboard = () => {
         setLoadingStories(false);
         return;
       }
+      // The location watcher sends small jitter updates. Only one ad token is
+      // served per campaign, so a second request would replace the ad with
+      // organic stories. Fetch once per ~100m per 30 seconds.
+      const coordKey = `${coords.lat.toFixed(3)},${coords.lng.toFixed(3)}`;
+      const last = lastStoryFetch.current;
+      if (last.key === coordKey && Date.now() - last.at < 30000) {
+        setLoadingStories(false);
+        return;
+      }
+      lastStoryFetch.current = { key: coordKey, at: Date.now() };
       // Backend getFeedRequest uses "latitude" and "longitude" (not lat/lng)
       const url = `/feed?latitude=${coords.lat}&longitude=${coords.lng}`;
       const res = await api.get(url);
       const feedItems = res.data?.stories || [];
       const userStories = res.data?.my_stories || [];
       const allStories = [...userStories, ...feedItems];
-      const uniqueStories = Array.from(new Map(allStories.map(s => [s.id, s])).values());
+      // Ad stories share the zero UUID id, so key them by token to keep them.
+      const uniqueStories = Array.from(new Map(allStories.map(s => [s.is_ad ? `ad-${s.ad_token}` : s.id, s])).values());
       setStories(uniqueStories);
     } catch (err) {
       console.error('Failed to fetch stories', err);
@@ -251,6 +265,7 @@ const Dashboard = () => {
             onStoryClick={handleStoryClick}
           />
         } />
+        <Route path="nearby-feed" element={<NearbyFeedView />} />
         <Route path="explore" element={<ExplorePage onUserSelect={handleUserSelect} onStoryClick={handleStoryClick} userPosition={currentGeoPos ? [currentGeoPos.lat, currentGeoPos.lng] : null} />} />
         <Route path="reels" element={<ReelsView onCreateReel={() => setIsCreateReelModalOpen(true)} />} />
         <Route path="map" element={<MapPage />} />
@@ -264,6 +279,7 @@ const Dashboard = () => {
         <Route path="notifications" element={<NotificationsView />} />
         <Route path="settings/*" element={<SettingsView onBack={() => navigate('/dashboard/home')} />} />
         <Route path="search" element={<SearchView />} />
+        <Route path="hashtags/:name" element={<HashtagView />} />
         <Route path="user/:id" element={<Profile onCreatePost={() => setIsCreateModalOpen(true)} />} />
         <Route path="profile/:id" element={<Profile onCreatePost={() => setIsCreateModalOpen(true)} />} />
         <Route path="u/:id" element={<Profile onCreatePost={() => setIsCreateModalOpen(true)} />} />
@@ -271,10 +287,10 @@ const Dashboard = () => {
         <Route path="manage-highlights" element={<ManageHighlights onBack={() => navigate(-1)} />} />
 
         <Route path="messages/*" element={
-          <div className="flex-1 flex flex-col h-full bg-white md:rounded-[32px] overflow-hidden border border-border-base/40 shadow-sm">
+          <div className="flex-1 flex flex-col h-full bg-bg-base md:rounded-[32px] overflow-hidden border border-border-base/40 shadow-sm">
             <div className="flex flex-col h-full">
-              <div className="flex flex-1 overflow-hidden relative z-10 bg-white">
-                <div className={`h-full border-r border-border-base/30 w-full md:w-[340px] lg:w-[380px] shrink-0 bg-white/40 ${pathname.includes('/dashboard/messages/') && pathname.split('/').pop() !== 'messages'
+              <div className="flex flex-1 overflow-hidden relative z-10 bg-bg-base">
+                <div className={`h-full border-r border-border-base/30 w-full md:w-[340px] lg:w-[380px] shrink-0 bg-bg-card/40 ${pathname.includes('/dashboard/messages/') && pathname.split('/').pop() !== 'messages'
                   ? 'hidden md:flex'
                   : 'flex'
                   }`}>
@@ -284,7 +300,7 @@ const Dashboard = () => {
                   />
                 </div>
 
-                <div className={`flex-1 flex overflow-hidden bg-white ${!(pathname.includes('/dashboard/messages/') && pathname.split('/').pop() !== 'messages')
+                <div className={`flex-1 flex overflow-hidden bg-bg-base ${!(pathname.includes('/dashboard/messages/') && pathname.split('/').pop() !== 'messages')
                   ? 'hidden md:flex'
                   : 'flex'
                   }`}>
@@ -419,6 +435,7 @@ const Dashboard = () => {
                 onStoryClick={handleStoryClick}
               />
             } />
+            <Route path="nearby-feed" element={<NearbyFeedView />} />
             <Route path="explore" element={<ExplorePage onUserSelect={handleUserSelect} onStoryClick={handleStoryClick} userPosition={currentGeoPos ? [currentGeoPos.lat, currentGeoPos.lng] : null} />} />
             <Route path="reels" element={<ReelsView onCreateReel={() => setIsCreateReelModalOpen(true)} />} />
             <Route path="map" element={<MapPage />} />
@@ -432,6 +449,7 @@ const Dashboard = () => {
             <Route path="notifications" element={<NotificationsView />} />
             <Route path="settings/*" element={<SettingsView onBack={() => navigate('/dashboard/home')} />} />
             <Route path="search" element={<SearchView />} />
+            <Route path="hashtags/:name" element={<HashtagView />} />
             <Route path="user/:id" element={<Profile />} />
             <Route path="profile/:id" element={<Profile />} />
             <Route path="manage-highlights" element={<ManageHighlights onBack={() => navigate(-1)} />} />

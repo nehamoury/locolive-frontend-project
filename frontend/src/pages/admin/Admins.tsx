@@ -25,8 +25,12 @@ export function Admins() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (params: { username: string; email: string; password: string; role: 'admin' | 'moderator' }) => 
-      adminApi.createAdmin(params),
+    mutationFn: (params: {
+      username: string;
+      email: string;
+      password: string;
+      role: 'admin' | 'moderator';
+    }) => adminApi.createAdmin(params),
     onSuccess: () => {
       toast.success('Admin user created successfully!');
       queryClient.invalidateQueries({ queryKey: ['admin', 'admins'] });
@@ -38,7 +42,7 @@ export function Admins() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, role }: { id: string; role: string }) => 
+    mutationFn: ({ id, role }: { id: string; role: string }) =>
       adminApi.updateAdmin(id, role),
     onSuccess: () => {
       toast.success('Admin role updated!');
@@ -75,206 +79,249 @@ export function Admins() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Admin Users</h1>
-        <button 
+    <div className="p-6 space-y-5 max-w-[1600px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[22px] sm:text-2xl font-semibold text-[var(--admin-text)] tracking-tight leading-tight">
+            Admin Users
+          </h1>
+          <p className="text-xs text-[var(--admin-muted)] mt-1">
+            Manage internal team roles and administrative permissions.
+          </p>
+        </div>
+        <button
+          type="button"
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-[#FF006E] to-[#833AB4] text-white rounded-lg font-medium hover:opacity-90 transition-opacity"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#CB3CFF] hover:bg-[#B42CE8] text-[var(--admin-text)] rounded-md text-xs font-medium transition-colors shadow-[0_0_20px_rgba(203,60,255,0.28)]"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           Add Admin
         </button>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Admin</th>
-              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Email</th>
-              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Role</th>
-              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Status</th>
-              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" />
-                </td>
+      <div className="bg-[var(--admin-card)] border border-[var(--admin-border)] rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-[var(--admin-bg)] border-b border-[var(--admin-border)]">
+                <th className="text-left px-5 py-3.5 text-[11px] font-semibold text-[var(--admin-muted)] uppercase tracking-wider">
+                  Admin
+                </th>
+                <th className="text-left px-4 py-3.5 text-[11px] font-semibold text-[var(--admin-muted)] uppercase tracking-wider">
+                  Email
+                </th>
+                <th className="text-left px-4 py-3.5 text-[11px] font-semibold text-[var(--admin-muted)] uppercase tracking-wider">
+                  Role
+                </th>
+                <th className="text-left px-4 py-3.5 text-[11px] font-semibold text-[var(--admin-muted)] uppercase tracking-wider">
+                  Status
+                </th>
+                <th className="text-right px-5 py-3.5 text-[11px] font-semibold text-[var(--admin-muted)] uppercase tracking-wider">
+                  Actions
+                </th>
               </tr>
-            ) : admins.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                  No admin users found
-                </td>
-              </tr>
-            ) : (
-              admins.map((admin) => (
-                <tr key={admin.id} className="border-b border-gray-100 hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-r from-[#FF006E] to-[#833AB4] flex items-center justify-center">
-                        <Shield className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900">{admin.full_name || admin.username}</p>
-                        <p className="text-sm text-gray-500">@{admin.username}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-sm text-gray-600">{admin.email}</td>
-                  <td className="px-4 py-3">
-                    <div className="relative">
-                      <button
-                        onClick={() => setShowRoleMenu(showRoleMenu === admin.id ? null : admin.id)}
-                        className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          admin.role === 'admin' 
-                            ? 'bg-purple-100 text-purple-700' 
-                            : 'bg-blue-100 text-blue-700'
-                        }`}
-                      >
-                        {admin.role.replace('_', ' ')}
-                      </button>
-                      {showRoleMenu === admin.id && (
-                        <div className="absolute z-10 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg">
-                          <button
-                            onClick={() => updateMutation.mutate({ id: admin.id, role: 'admin' })}
-                            className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
-                          >
-                            Admin
-                          </button>
-                          <button
-                            onClick={() => updateMutation.mutate({ id: admin.id, role: 'moderator' })}
-                            className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
-                          >
-                            Moderator
-                          </button>
-                          <button
-                            onClick={() => updateMutation.mutate({ id: admin.id, role: 'user' })}
-                            className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50 text-red-600"
-                          >
-                            Remove Admin
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-green-500" />
-                      <span className="text-sm text-gray-600">{admin.status}</span>
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="relative">
-                      <button 
-                        onClick={() => setSelectedAdmin(admin)}
-                        className="p-1.5 hover:bg-gray-100 rounded-lg"
-                      >
-                        <MoreVertical className="w-4 h-4 text-gray-600" />
-                      </button>
-                      {selectedAdmin?.id === admin.id && (
-                        <div className="absolute right-0 z-10 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg">
-                          <button
-                            onClick={() => {
-                              deleteMutation.mutate(admin.id);
-                              setSelectedAdmin(null);
-                            }}
-                            className="block w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-gray-50"
-                          >
-                            Remove Admin Access
-                          </button>
-                        </div>
-                      )}
-                    </div>
+            </thead>
+            <tbody className="divide-y divide-[var(--admin-border)]">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center">
+                    <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#CB3CFF]" />
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : admins.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-xs text-[var(--admin-muted)]">
+                    No admin users found
+                  </td>
+                </tr>
+              ) : (
+                admins.map((admin) => (
+                  <tr key={admin.id} className="hover:bg-[var(--admin-elevated)]/70 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#CB3CFF] to-[#00C2FF] flex items-center justify-center shrink-0">
+                          <Shield className="w-4 h-4 text-[var(--admin-text)]" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-[var(--admin-text)]">
+                            {admin.full_name || admin.username}
+                          </p>
+                          <p className="text-[11px] text-[var(--admin-muted)]">@{admin.username}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-[var(--admin-muted)]">{admin.email}</td>
+                    <td className="px-4 py-3.5">
+                      <div className="relative inline-block">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowRoleMenu(showRoleMenu === admin.id ? null : admin.id)
+                          }
+                          className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium border ${
+                            admin.role === 'admin' || admin.role === 'super_admin'
+                              ? 'bg-[#CB3CFF]/15 text-[#CB3CFF] border-[#CB3CFF]/25'
+                              : 'bg-[#00C2FF]/15 text-[#00C2FF] border-[#00C2FF]/25'
+                          }`}
+                        >
+                          {admin.role.replace('_', ' ')}
+                        </button>
+                        {showRoleMenu === admin.id && (
+                          <div className="absolute z-20 mt-1.5 w-36 bg-[var(--admin-card)] border border-[var(--admin-border)] rounded-lg shadow-xl p-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateMutation.mutate({ id: admin.id, role: 'admin' })
+                              }
+                              className="block w-full px-3 py-1.5 text-left text-xs text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-elevated)] rounded-md"
+                            >
+                              Admin
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateMutation.mutate({ id: admin.id, role: 'moderator' })
+                              }
+                              className="block w-full px-3 py-1.5 text-left text-xs text-[var(--admin-muted)] hover:text-[var(--admin-text)] hover:bg-[var(--admin-elevated)] rounded-md"
+                            >
+                              Moderator
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateMutation.mutate({ id: admin.id, role: 'user' })
+                              }
+                              className="block w-full px-3 py-1.5 text-left text-xs text-[#FF5A65] hover:bg-[#FF5A65]/10 rounded-md"
+                            >
+                              Remove Admin
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--admin-muted)]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#14CA74]" />
+                        {admin.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="relative inline-block">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedAdmin(selectedAdmin?.id === admin.id ? null : admin)
+                          }
+                          className="p-1.5 bg-[var(--admin-bg)] border border-[var(--admin-border)] hover:border-[var(--admin-border-strong)] rounded-md text-[var(--admin-muted)] hover:text-[var(--admin-text)] transition-colors"
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+                        {selectedAdmin?.id === admin.id && (
+                          <div className="absolute right-0 z-20 mt-1.5 w-44 bg-[var(--admin-card)] border border-[var(--admin-border)] rounded-lg shadow-xl p-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteMutation.mutate(admin.id);
+                                setSelectedAdmin(null);
+                              }}
+                              className="block w-full px-3 py-1.5 text-left text-xs text-[#FF5A65] hover:bg-[#FF5A65]/10 rounded-md"
+                            >
+                              Remove Admin Access
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Create Admin Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md mx-4">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-gray-900">Add New Admin</h2>
-              <button 
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-[var(--admin-card)] border border-[var(--admin-border)] rounded-xl p-5 w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[var(--admin-border)]">
+              <h2 className="text-base font-semibold text-[var(--admin-text)]">Add New Admin</h2>
+              <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 hover:bg-gray-100 rounded-lg"
+                className="p-1.5 hover:bg-[var(--admin-elevated)] rounded-md text-[var(--admin-muted)] hover:text-[var(--admin-text)] transition-colors"
               >
-                <X className="w-5 h-5 text-gray-500" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            
+
             <form onSubmit={handleCreateAdmin} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                <label className="block text-xs font-medium text-[var(--admin-muted)] mb-1.5">
+                  Username
+                </label>
                 <input
                   type="text"
                   name="username"
                   required
                   minLength={3}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF006E]/20 focus:border-[#FF006E]"
+                  className="w-full px-3 py-2 bg-[var(--admin-bg)] border border-[var(--admin-border)] rounded-md text-xs text-[var(--admin-text)] placeholder-[var(--admin-muted)] focus:outline-none focus:border-[#CB3CFF]"
                   placeholder="admin_username"
                 />
               </div>
-              
+
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                <label className="block text-xs font-medium text-[var(--admin-muted)] mb-1.5">Email</label>
                 <input
                   type="email"
                   name="email"
                   required
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF006E]/20 focus:border-[#FF006E]"
+                  className="w-full px-3 py-2 bg-[var(--admin-bg)] border border-[var(--admin-border)] rounded-md text-xs text-[var(--admin-text)] placeholder-[var(--admin-muted)] focus:outline-none focus:border-[#CB3CFF]"
                   placeholder="admin@example.com"
                 />
               </div>
-              
+
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                <label className="block text-xs font-medium text-[var(--admin-muted)] mb-1.5">
+                  Password
+                </label>
                 <input
                   type="password"
                   name="password"
                   required
                   minLength={6}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF006E]/20 focus:border-[#FF006E]"
+                  className="w-full px-3 py-2 bg-[var(--admin-bg)] border border-[var(--admin-border)] rounded-md text-xs text-[var(--admin-text)] placeholder-[var(--admin-muted)] focus:outline-none focus:border-[#CB3CFF]"
                   placeholder="••••••••"
                 />
               </div>
-              
+
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
+                <label className="block text-xs font-medium text-[var(--admin-muted)] mb-1.5">Role</label>
                 <select
                   name="role"
                   required
-                  className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF006E]/20 focus:border-[#FF006E]"
+                  className="w-full px-3 py-2 bg-[var(--admin-bg)] border border-[var(--admin-border)] rounded-md text-xs text-[var(--admin-text)] focus:outline-none focus:border-[#CB3CFF]"
                 >
                   <option value="admin">Admin</option>
                   <option value="moderator">Moderator</option>
                 </select>
               </div>
-              
-              <div className="flex gap-3 pt-2">
+
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 px-4 py-2 border border-gray-200 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition-colors"
+                  className="flex-1 px-4 py-2 bg-[var(--admin-elevated)] border border-[var(--admin-border)] text-[var(--admin-muted)] hover:text-[var(--admin-text)] rounded-md text-xs font-medium transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-[#FF006E] to-[#833AB4] text-white rounded-lg font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="flex-1 px-4 py-2 bg-[#CB3CFF] hover:bg-[#B42CE8] text-[var(--admin-text)] rounded-md text-xs font-medium transition-colors disabled:opacity-50"
                 >
                   {createMutation.isPending ? (
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto" />
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto" />
                   ) : (
                     'Create Admin'
                   )}

@@ -15,7 +15,7 @@ export interface User {
   is_private?: boolean;
   panic_mode?: boolean;
   saved_count?: number;
-  role?: 'user' | 'admin' | 'moderator';
+  role?: 'user' | 'admin' | 'super_admin' | 'moderator' | 'support_admin' | 'content_admin' | 'analytics_admin';
   provider?: string;
   is_profile_complete?: boolean;
   is_active?: boolean;
@@ -74,7 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleLogout = () => {
     // Revoke the session server-side too, otherwise the HttpOnly cookie keeps
     // the account signed in on the next page load.
-    void api.post('/auth/logout').catch(() => undefined);
+    void api.post('/logout').catch(() => undefined);
     authStore.logout();
     localStorage.removeItem('token');
     localStorage.removeItem('refresh_token');

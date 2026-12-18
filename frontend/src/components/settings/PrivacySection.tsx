@@ -93,6 +93,8 @@ const PrivacySection: FC = () => {
   const [updatingPrivacy, setUpdatingPrivacy] = useState(false);
   const [whoCanMessage, setWhoCanMessage] = useState('connections');
   const [whoCanSeeStories, setWhoCanSeeStories] = useState('connections');
+  const [whoCanSeeLive, setWhoCanSeeLive] = useState('connections');
+  const [showLocation, setShowLocation] = useState(true);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
   const [loadingPrivacy, setLoadingPrivacy] = useState(false);
   
@@ -113,6 +115,8 @@ const PrivacySection: FC = () => {
       ]);
       setWhoCanMessage(privacyRes.data.who_can_message || 'connections');
       setWhoCanSeeStories(privacyRes.data.who_can_see_stories || 'connections');
+      setWhoCanSeeLive(privacyRes.data.who_can_see_live || 'connections');
+      setShowLocation(privacyRes.data.show_location ?? true);
       setBlockedUsers(blockedRes.data || []);
     } catch {
       console.error('Failed to fetch privacy data');
@@ -121,16 +125,18 @@ const PrivacySection: FC = () => {
     }
   };
 
-  const updatePrivacySetting = async (key: 'who_can_message' | 'who_can_see_stories', value: string) => {
+  const updatePrivacySetting = async (key: 'who_can_message' | 'who_can_see_stories' | 'who_can_see_live', value: string) => {
     try {
       const payload = {
         who_can_message: key === 'who_can_message' ? value : whoCanMessage,
         who_can_see_stories: key === 'who_can_see_stories' ? value : whoCanSeeStories,
-        show_location: true
+        who_can_see_live: key === 'who_can_see_live' ? value : whoCanSeeLive,
+        show_location: showLocation
       };
       await api.put('/privacy', payload);
       if (key === 'who_can_message') setWhoCanMessage(value);
       if (key === 'who_can_see_stories') setWhoCanSeeStories(value);
+      if (key === 'who_can_see_live') setWhoCanSeeLive(value);
       import('react-hot-toast').then(({ toast }) => toast.success('Privacy updated!'));
     } catch {
       import('react-hot-toast').then(({ toast }) => toast.error('Failed to update privacy'));
@@ -303,10 +309,23 @@ const PrivacySection: FC = () => {
                 <h3 className="text-[14px] font-black uppercase tracking-widest text-text-muted/60">Interactions</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-[11px] font-black uppercase tracking-widest text-text-muted/60 ml-1">Mentions</label>
+                    <label className="text-[11px] font-black uppercase tracking-widest text-text-muted/60 ml-1">Stories</label>
                     <select 
                       value={whoCanSeeStories}
                       onChange={(e) => updatePrivacySetting('who_can_see_stories', e.target.value)}
+                      className="w-full bg-bg-base/50 border border-border-base/50 rounded-2xl px-5 py-3.5 text-[13px] font-bold text-text-base outline-none focus:border-pink-500/50 transition-all appearance-none cursor-pointer shadow-inner"
+                    >
+                      <option value="everyone">Everyone</option>
+                      <option value="connections">Connections</option>
+                      <option value="nobody">No One</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-black uppercase tracking-widest text-text-muted/60 ml-1">Live</label>
+                    <select 
+                      value={whoCanSeeLive}
+                      onChange={(e) => updatePrivacySetting('who_can_see_live', e.target.value)}
                       className="w-full bg-bg-base/50 border border-border-base/50 rounded-2xl px-5 py-3.5 text-[13px] font-bold text-text-base outline-none focus:border-pink-500/50 transition-all appearance-none cursor-pointer shadow-inner"
                     >
                       <option value="everyone">Everyone</option>

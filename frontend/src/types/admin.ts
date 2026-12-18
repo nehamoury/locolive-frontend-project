@@ -1,3 +1,20 @@
+export type AdminRole =
+  | 'admin'
+  | 'super_admin'
+  | 'moderator'
+  | 'support_admin'
+  | 'content_admin'
+  | 'analytics_admin'
+  | 'ads_manager';
+
+export interface AdminIdentity {
+  id: string;
+  username: string;
+  role: AdminRole;
+  is_super_admin: boolean;
+  permissions: string[];
+}
+
 export interface AdminStats {
   totalUsers: number;
   newUsers24h: number;
@@ -117,10 +134,13 @@ export interface LiveActivity {
     | 'crossing_detected' 
     | 'reel_uploaded' 
     | 'user_online'
+    | 'user_location_updated'
+    | 'user_location_removed'
+    | 'user_location_expired'
     | 'comment_created'
     | 'post_liked'
     | 'reel_liked'
     | 'report_created';
-  payload: any;
+  payload: Record<string, unknown>;
   timestamp: string;
 }

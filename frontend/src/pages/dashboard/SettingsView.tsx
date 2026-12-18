@@ -11,6 +11,7 @@ import { cn } from '../../utils/helpers';
 
 // Sub-sections
 import AccountInfoSection from '../../components/settings/AccountInfoSection';
+import AccountTypeSection from '../../components/settings/AccountTypeSection';
 import PrivacySection from '../../components/settings/PrivacySection';
 import AppearanceSection from '../../components/settings/AppearanceSection';
 import SecuritySection from '../../components/settings/SecuritySection';
@@ -23,7 +24,7 @@ interface SettingsViewProps {
 }
 
 export type SettingsSection =
-  | 'account_info' | 'privacy' | 'security' | 'notifications' | 'email_notifications' | 'push_notifications'
+  | 'account_info' | 'account_type' | 'privacy' | 'security' | 'notifications' | 'email_notifications' | 'push_notifications'
   | 'appearance' | 'content' | 'language' | 'data'
   | 'help' | 'about' | 'saved';
 
@@ -61,6 +62,7 @@ const SettingsView: FC<SettingsViewProps> = ({ onBack }) => {
       title: 'Account',
       items: [
         { id: 'account_info', label: 'Account Information', desc: 'Edit your profile, username and more', icon: <User className="w-4 h-4" />, color: 'bg-pink-100 text-pink-600' },
+        { id: 'account_type', label: 'Account type and tools', desc: 'Switch between Creator, Business and personal account', icon: <User className="w-4 h-4" />, color: 'bg-blue-100 text-blue-600' },
         { id: 'privacy', label: 'Privacy', desc: 'Manage your privacy settings', icon: <Shield className="w-4 h-4" />, color: 'bg-purple-100 text-purple-600' },
         { id: 'security', label: 'Security', desc: 'Password, 2FA and login activity', icon: <Lock className="w-4 h-4" />, color: 'bg-blue-100 text-blue-600' },
         { id: 'notifications', label: 'Notifications', desc: 'Manage email and push alerts', icon: <Bell className="w-4 h-4" />, color: 'bg-rose-100 text-rose-600' },
@@ -95,6 +97,8 @@ const SettingsView: FC<SettingsViewProps> = ({ onBack }) => {
     switch (activeSection) {
       case 'account_info':
         return <AccountInfoSection />;
+      case 'account_type':
+        return <AccountTypeSection />;
       case 'privacy':
         return <PrivacySection />;
       case 'appearance':

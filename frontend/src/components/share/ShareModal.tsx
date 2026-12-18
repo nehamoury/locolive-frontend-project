@@ -44,8 +44,10 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUrl, titl
                 api.get('/connections/followers')
             ]);
             
-            const following = followingRes.data || [];
-            const followers = followersRes.data || [];
+            const followingData = followingRes.data;
+            const followersData = followersRes.data;
+            const following = Array.isArray(followingData) ? followingData : (followingData?.following || followingData?.connections || []);
+            const followers = Array.isArray(followersData) ? followersData : (followersData?.followers || followersData?.connections || []);
             
             // Merge both lists and keep unique users by ID
             const allConnections = Array.from(
@@ -67,7 +69,7 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUrl, titl
             
             try {
                 const res = await api.get('/users/search', { params: { q: searchQuery } });
-                const globalResults = res.data || [];
+                const globalResults = res.data?.users || (Array.isArray(res.data) ? res.data : []);
                 
                 // Merge global results into the local list if they don't already exist
                 setUsers(prev => {
@@ -233,7 +235,7 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUrl, titl
                                 <div className="w-9 h-9 rounded-xl bg-bg-base flex items-center justify-center group-hover:bg-primary/10 transition-all">
                                     <Share2 className="w-4.5 h-4.5 text-text-muted group-hover:text-primary" />
                                 </div>
-                                <span className="text-[13px] font-black text-text-base">Copy profile link</span>
+                                <span className="text-[13px] font-black text-text-base">Copy link</span>
                             </div>
                             <span className="text-[10px] font-black text-primary uppercase tracking-widest">Copy</span>
                         </button>

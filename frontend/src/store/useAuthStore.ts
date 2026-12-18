@@ -9,7 +9,7 @@ interface User {
   phone?: string;
   bio?: string;
   avatar_url?: string;
-  role?: 'user' | 'admin' | 'moderator';
+  role?: 'user' | 'admin' | 'super_admin' | 'moderator' | 'support_admin' | 'content_admin' | 'analytics_admin';
   provider?: string;
   is_profile_complete?: boolean;
   is_email_verified?: boolean;

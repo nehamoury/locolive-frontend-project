@@ -1,6 +1,56 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+/* Class-based dark mode: ThemeContext toggles `.dark` on <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Admin panel palette (light and dark) */
+@theme {
+  --color-admin-accent: #CB3CFF;
+  --color-admin-cyan: #00C2FF;
+  --color-admin-line: rgba(255, 255, 255, 0.08);
+}
+
+/* Admin panel theme variables: light is the default */
+:root,
+.light {
+  --admin-bg: #F4F6FB;
+  --admin-card: #FFFFFF;
+  --admin-elevated: #EEF1F8;
+  --admin-border: #E2E6F0;
+  --admin-border-strong: #C9D0E0;
+  --admin-muted: #5A6478;
+  --admin-text: #0F172A;
+}
+
+.dark {
+  --admin-bg: #081028;
+  --admin-card: #0B1739;
+  --admin-elevated: #101B3B;
+  --admin-border: #1E294E;
+  --admin-border-strong: #2C3C6E;
+  --admin-muted: #AEB9E1;
+  --admin-text: #FFFFFF;
+}
+
+.admin-dashdark {
+  font-family: "Work Sans", "Inter", sans-serif;
+  background-color: var(--admin-bg);
+  color: var(--admin-text);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Keep white text on colored buttons and gradient badges in light mode */
+html.light .admin-dashdark .bg-\[\#CB3CFF\],
+html.light .admin-dashdark .bg-\[\#FF5A65\],
+html.light .admin-dashdark .bg-\[\#14CA74\],
+html.light .admin-dashdark .bg-\[\#FF006E\],
+html.light .admin-dashdark .bg-\[\#833AB4\],
+html.light .admin-dashdark [class*="from-[#CB3CFF]"],
+html.light .admin-dashdark [class*="from-[#FF006E]"] {
+  color: #FFFFFF;
+}
+
 /* Theme Variables */
 :root {
   --color-bg-base: #FFF5F7;
@@ -28,21 +78,21 @@
 }
 
 .dark {
-  --color-bg-base: #0F0913;
-  --color-bg-sidebar: #1A111F;
-  --color-bg-card: #1A111F;
-  --color-text-base: #F5F5F7;
-  --color-text-muted: #9E8E9F;
-  --color-border-base: #2D1F33;
-  --glass-bg: rgba(26, 17, 31, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-input-bg: rgba(26, 17, 31, 0.95);
-  --glass-input-border: rgba(255, 0, 110, 0.2);
+  --color-bg-base: #16171B;
+  --color-bg-sidebar: #1E2026;
+  --color-bg-card: #1E2026;
+  --color-text-base: #F4F5F7;
+  --color-text-muted: #AEB4BF;
+  --color-border-base: #343741;
+  --glass-bg: rgba(30, 32, 38, 0.75);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-input-bg: rgba(43, 46, 54, 0.95);
+  --glass-input-border: rgba(233, 30, 99, 0.2);
   
   /* Dark Mode Specifics */
-  --pastel-pink: #1A111F;
-  --pastel-border: #2D1F33;
-  --soft-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
+  --pastel-pink: #1E2026;
+  --pastel-border: #343741;
+  --soft-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.45);
 }
 
 @theme {
@@ -65,6 +115,12 @@
   html, body {
     height: 100%;
     overflow-x: hidden;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  * {
+    -webkit-tap-highlight-color: transparent;
   }
   body {
     background-color: var(--color-bg-base);

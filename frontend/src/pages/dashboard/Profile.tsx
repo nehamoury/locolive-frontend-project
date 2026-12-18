@@ -23,6 +23,7 @@ import api from '../../services/api';
 import { toast } from 'react-hot-toast';
 import { getMediaUrl, FALLBACKS } from '../../utils/media';
 import { nullString } from '../../utils/string';
+import { getPostTextParts, isTextOnlyPost } from '../../utils/post';
 import ShareModal from '../../components/share/ShareModal';
 import EditProfileModal from '../../components/profile/EditProfileModal';
 import PostCard from '../../components/post/PostCard';
@@ -94,6 +95,18 @@ const EmptyState: FC<{ tab: string }> = ({ tab }) => (
         </p>
     </div>
 );
+
+const timeAgo = (date?: string) => {
+    if (!date) return '';
+    const parsed = new Date(date);
+    if (Number.isNaN(parsed.getTime())) return '';
+    const diff = Math.floor((Date.now() - parsed.getTime()) / 60000);
+    if (diff < 1) return 'just now';
+    if (diff < 60) return `${diff}m`;
+    if (diff < 1440) return `${Math.floor(diff / 60)}h`;
+    if (diff < 10080) return `${Math.floor(diff / 1440)}d`;
+    return parsed.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+};
 
 // --- Main Component ---
 
@@ -174,16 +187,8 @@ export const Profile: FC<ProfileProps> = () => {
             setHighlightsLoading(false);
 
             if (!isOwnProfile) {
-                const connsRes = await api.get('/connections').catch(() => ({ data: [] }));
-                const sentRes = await api.get('/connections/sent').catch(() => ({ data: [] }));
-
-                const isConn = (connsRes.data || []).some((c: any) =>
-                    c.id === userId || c.user_id === userId || c.target_id === userId
-                );
-                const isPending = (sentRes.data || []).some((c: any) =>
-                    c.target_id === userId || c.user_id === userId
-                );
-
+                const isConn = data.you_follow === true || data.connection_status === 'accepted';
+                const isPending = data.connection_status === 'pending' || data.connection_status === 'requested' || data.requested === true;
                 setFollowStatus(isConn ? 'accepted' : isPending ? 'pending' : 'none');
             }
         } catch (err: any) {
@@ -201,13 +206,23 @@ export const Profile: FC<ProfileProps> = () => {
     const handleFollow = async () => {
         try {
             if (followStatus === 'accepted' || followStatus === 'pending') {
-                await api.delete(`/connections/${userId}`);
+                const wasRequested = followStatus === 'pending';
+                await api.post(`/users/${userId}/unfollow`);
                 setFollowStatus('none');
-                toast.success('Unfollowed');
+                setProfile(prev => prev ? { ...prev, you_follow: false, connection_status: 'none', requested: false } : prev);
+                toast.success(wasRequested ? 'Request cancelled' : 'Unfollowed');
             } else {
-                await api.post('/connections/request', { target_user_id: userId });
-                setFollowStatus('pending');
-                toast.success('Request sent');
+                const res = await api.post(`/users/${userId}/follow`);
+                const resultStatus = res?.data?.status ?? res?.data?.data?.status;
+                const pending = resultStatus === 'pending';
+                setFollowStatus(pending ? 'pending' : 'accepted');
+                setProfile(prev => prev ? {
+                    ...prev,
+                    you_follow: !pending,
+                    connection_status: pending ? 'pending' : 'accepted',
+                    requested: pending,
+                } : prev);
+                toast.success(pending ? 'Request sent' : 'Now following');
             }
         } catch (err) {
             toast.error('Action failed');
@@ -341,7 +356,7 @@ export const Profile: FC<ProfileProps> = () => {
                             <>
                                 <button
                                     onClick={handleFollow}
-                                    className={`flex-1 h-11 rounded-xl text-[15px] font-bold transition-all active:scale-95 shadow-sm ${followStatus === 'accepted'
+                                    className={`flex-1 h-11 rounded-xl text-[15px] font-bold transition-all active:scale-95 shadow-sm ${(followStatus === 'accepted' || followStatus === 'pending')
                                         ? "bg-bg-card border border-border-base text-primary"
                                         : "bg-primary text-white shadow-lg shadow-red-500/20"
                                         }`}
@@ -411,7 +426,7 @@ export const Profile: FC<ProfileProps> = () => {
                                     <div className="flex items-center gap-2">
                                         <button
                                             onClick={handleFollow}
-                                            className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${followStatus === 'accepted'
+                                            className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${(followStatus === 'accepted' || followStatus === 'pending')
                                                 ? 'bg-bg-card text-text-base hover:bg-bg-base border border-border-base'
                                                 : 'bg-primary text-white hover:opacity-90'
                                                 }`}
@@ -527,9 +542,9 @@ export const Profile: FC<ProfileProps> = () => {
                     ) : (
                         <>
                             {activeTab === 'posts' && (
-                                posts.filter(p => p.media_url).length > 0 ? (
+                                posts.filter(p => !isTextOnlyPost(p)).length > 0 ? (
                                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2 md:gap-7 pb-10">
-                                        {posts.filter(p => p.media_url).map((item) => (
+                                        {posts.filter(p => !isTextOnlyPost(p)).map((item) => (
                                             <div
                                                 key={item.id}
                                                 onClick={() => setSelectedPost(item)}
@@ -583,9 +598,9 @@ export const Profile: FC<ProfileProps> = () => {
                                 )
                             )}
                             {activeTab === 'thoughts' && (
-                                posts.filter(p => !p.media_url).length > 0 ? (
+                                posts.filter(p => isTextOnlyPost(p)).length > 0 ? (
                                     <div className="flex flex-col gap-4 pb-10 max-w-2xl mx-auto">
-                                        {posts.filter(p => !p.media_url).map((item) => (
+                                        {posts.filter(p => isTextOnlyPost(p)).map((item) => (
                                             <div
                                                 key={item.id}
                                                 onClick={() => setSelectedPost(item)}
@@ -606,8 +621,12 @@ export const Profile: FC<ProfileProps> = () => {
                                                             {profile?.is_verified && (
                                                                 <CheckCircle2 className="w-4 h-4 text-primary fill-primary/10" />
                                                             )}
-                                                            <span className="text-text-muted/30">•</span>
-                                                            <span className="text-text-muted text-sm font-medium">1d</span>
+                                                            {item.created_at && (
+                                                                <>
+                                                                    <span className="text-text-muted/30">•</span>
+                                                                    <span className="text-text-muted text-sm font-medium">{timeAgo(item.created_at)}</span>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </div>
                                                     <button className="text-text-muted/30 group-hover:text-text-muted/50 transition-colors">
@@ -616,11 +635,23 @@ export const Profile: FC<ProfileProps> = () => {
                                                 </div>
 
                                                 {/* Content */}
-                                                <div className="mb-6">
-                                                    <p className="text-[17px] md:text-xl text-text-base font-medium leading-relaxed">
-                                                        {item.body_text || item.content}
-                                                    </p>
-                                                </div>
+                                                {(() => {
+                                                    const { primary, secondary } = getPostTextParts(item);
+                                                    return (
+                                                        <div className="mb-6 space-y-2">
+                                                            {primary && (
+                                                                <p className="text-[17px] md:text-xl text-text-base font-medium leading-relaxed whitespace-pre-wrap">
+                                                                    {primary}
+                                                                </p>
+                                                            )}
+                                                            {secondary && (
+                                                                <p className="text-[15px] text-text-muted leading-relaxed whitespace-pre-wrap">
+                                                                    {secondary}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
 
                                                 {/* Interactions */}
                                                 <div className="flex items-center gap-6 text-text-muted">
@@ -704,14 +735,16 @@ export const Profile: FC<ProfileProps> = () => {
                             >
                                 <CloseIcon className="w-8 h-8" />
                             </button>
-                            <PostCard
-                                post={selectedPost}
-                                currentUserID={user?.id}
-                                onDelete={() => {
-                                    setSelectedPost(null);
-                                    fetchProfileData();
-                                }}
-                            />
+                            <div className="rounded-2xl overflow-hidden border border-border-base/30">
+                                <PostCard
+                                    post={selectedPost}
+                                    currentUserID={user?.id}
+                                    onDelete={() => {
+                                        setSelectedPost(null);
+                                        fetchProfileData();
+                                    }}
+                                />
+                            </div>
                         </motion.div>
                     </motion.div>
                 )}

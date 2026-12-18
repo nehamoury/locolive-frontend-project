@@ -9,19 +9,19 @@ const actions = [
 
 export function QuickActions() {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-4">
-      <h3 className="font-semibold text-gray-900 mb-4">Quick Actions</h3>
+    <div className="bg-white dark:bg-[#111c31] rounded-xl border border-gray-200 dark:border-white/10 p-4">
+      <h3 className="font-semibold text-gray-900 dark:text-slate-100 mb-4">Quick Actions</h3>
       <div className="space-y-2">
         {actions.map((action) => (
           <a
             key={action.label}
             href={action.href}
-            className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition-colors group"
+            className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:bg-white/5 dark:hover:bg-white/5 transition-colors group"
           >
             <div className={`w-10 h-10 rounded-lg ${action.color} flex items-center justify-center`}>
-              <action.icon className="w-5 h-5 text-white" />
+              <action.icon className="w-5 h-5 text-[var(--admin-text)]" />
             </div>
-            <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900">{action.label}</span>
+            <span className="text-sm font-medium text-gray-700 dark:text-slate-200 group-hover:text-gray-900 dark:text-slate-100">{action.label}</span>
           </a>
         ))}
       </div>

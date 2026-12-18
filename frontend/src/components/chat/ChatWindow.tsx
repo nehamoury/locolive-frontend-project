@@ -143,18 +143,24 @@ const ChatWindow = ({ receiverId, isGroup = false, onBack, onToggleProfile }: Ch
         console.error('Failed to fetch icebreakers:', err);
       }
     };
-    if (messages.length === 0 && !isGroup) {
+    if (!isForbidden && messages.length === 0 && !isGroup) {
       fetchIcebreakers();
     } else {
       setIcebreakers([]);
     }
-  }, [receiverId, messages.length, isGroup]);
+  }, [receiverId, messages.length, isGroup, isForbidden]);
 
-  const submitMessage = () => {
-    if (!content.trim()) return;
-    sendMessage(content);
-    playSendSound();
+  const submitMessage = async () => {
+    const text = content.trim();
+    if (!text) return;
     setContent('');
+    const ok = await sendMessage(text);
+    if (ok) {
+      playSendSound();
+    } else {
+      setContent(text);
+      toast.error('Failed to send message');
+    }
   };
 
   const handleMute = () => {
@@ -268,7 +274,7 @@ const ChatWindow = ({ receiverId, isGroup = false, onBack, onToggleProfile }: Ch
     <div className="flex flex-col h-[100dvh] md:h-[100dvh] bg-bg-base/20 dark:bg-bg-base flex-1 relative overflow-hidden font-poppins overscroll-contain">
 
       {/* Chat Header */}
-      <header className="h-[65px] md:h-[75px] px-4 md:px-6 flex items-center justify-between bg-bg-base md:bg-white dark:bg-bg-base border-b border-gray-100 dark:border-border-base/20 shrink-0 z-20">
+      <header className="h-[65px] md:h-[75px] px-4 md:px-6 flex items-center justify-between bg-bg-base md:bg-white md:dark:bg-bg-base dark:bg-bg-base border-b border-gray-100 dark:border-border-base/20 shrink-0 z-20">
         <div className="flex items-center gap-3 md:gap-4">
           {onBack && (
             <button onClick={onBack} className="md:hidden -ml-2 p-2 hover:bg-gray-100 dark:hover:bg-bg-card rounded-full text-gray-600 dark:text-text-muted transition-colors">
@@ -419,7 +425,7 @@ const ChatWindow = ({ receiverId, isGroup = false, onBack, onToggleProfile }: Ch
       {/* Messages */}
       <div
         onScroll={handleScroll}
-        className="flex-grow flex-shrink overflow-y-auto no-scrollbar touch-pan-y overscroll-contain px-4 md:px-12 py-6 md:py-10 space-y-4 bg-bg-base md:bg-white dark:bg-bg-base min-h-0 relative"
+        className="flex-grow flex-shrink overflow-y-auto no-scrollbar touch-pan-y overscroll-contain px-4 md:px-12 py-6 md:py-10 space-y-4 bg-bg-base md:bg-white md:dark:bg-bg-base dark:bg-bg-base min-h-0 relative"
       >
         <div className="flex justify-center mb-4">
           <div className="flex items-center gap-2 bg-white dark:bg-bg-card border border-gray-100 dark:border-border-base/20 px-4 py-2 rounded-2xl shadow-sm">
@@ -566,7 +572,7 @@ const ChatWindow = ({ receiverId, isGroup = false, onBack, onToggleProfile }: Ch
 
       {/* Icebreakers UI */}
       <AnimatePresence>
-        {messages.length === 0 && icebreakers.length > 0 && !content && (
+        {!isForbidden && !recipient?.is_blocked && messages.length === 0 && icebreakers.length > 0 && !content && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -576,9 +582,14 @@ const ChatWindow = ({ receiverId, isGroup = false, onBack, onToggleProfile }: Ch
             {icebreakers.map((text, i) => (
               <button
                 key={i}
-                onClick={() => {
-                  sendMessage(text);
-                  setIcebreakers([]);
+                onClick={async () => {
+                  const ok = await sendMessage(text);
+                  if (ok) {
+                    playSendSound();
+                    setIcebreakers([]);
+                  } else {
+                    toast.error('Failed to send message');
+                  }
                 }}
                 className="px-4 py-1.5 bg-white dark:bg-bg-card border border-pink-100 dark:border-pink-500/20 text-pink-600 dark:text-pink-400 text-[11px] font-bold rounded-full whitespace-nowrap shadow-sm active:scale-95"
               >
@@ -591,7 +602,13 @@ const ChatWindow = ({ receiverId, isGroup = false, onBack, onToggleProfile }: Ch
 
       {/* Input Area */}
       <div className="px-2 md:px-6 pb-safe pt-2 bg-[#FFF5F7] dark:bg-bg-base sticky bottom-0 z-30">
-        {recipient?.is_blocked ? (
+        {isForbidden ? (
+          <div className="max-w-4xl mx-auto flex items-center justify-center p-4 bg-red-500/10 border border-red-500/20 rounded-2xl shadow-sm mb-2">
+            <span className="text-[11px] font-black text-red-500 uppercase tracking-widest flex items-center gap-2">
+              <Slash className="w-4 h-4" /> You cannot send messages to this user.
+            </span>
+          </div>
+        ) : recipient?.is_blocked ? (
           <div className="max-w-4xl mx-auto flex items-center justify-center p-4 bg-red-500/10 border border-red-500/20 rounded-2xl shadow-sm mb-2">
             <span className="text-[11px] font-black text-red-500 uppercase tracking-widest flex items-center gap-2">
               <Slash className="w-4 h-4" /> You have blocked this user. Unblock to send messages or interact.

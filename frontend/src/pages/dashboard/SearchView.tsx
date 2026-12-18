@@ -32,14 +32,17 @@ const SearchView: FC<SearchViewProps> = ({ onUserSelect }) => {
     return () => clearTimeout(timer);
   }, [query, search]);
 
-  const handleFollowToggle = async (userId: string, currentlyFollowing: boolean = false) => {
+  const handleFollowToggle = async (userId: string, currentStatus: 'following' | 'requested' | 'none') => {
     try {
-      if (currentlyFollowing) {
-        await api.post(`/users/${userId}/unfollow`);
+      if (currentStatus === 'none') {
+        const res = await api.post(`/users/${userId}/follow`);
+        const resultStatus = res?.data?.status ?? res?.data?.data?.status;
+        const requested = resultStatus === 'pending';
+        setResults(prev => prev.map(u => u.id === userId ? { ...u, you_follow: !requested, requested, connection_status: requested ? 'pending' : 'accepted' } : u));
       } else {
-        await api.post(`/users/${userId}/follow`);
+        await api.post(`/users/${userId}/unfollow`);
+        setResults(prev => prev.map(u => u.id === userId ? { ...u, you_follow: false, requested: false, connection_status: 'none' } : u));
       }
-      setResults(prev => prev.map(u => u.id === userId ? { ...u, you_follow: !currentlyFollowing } : u));
     } catch (err) {
       console.error('Failed to toggle follow:', err);
     }
@@ -140,6 +143,7 @@ const SearchView: FC<SearchViewProps> = ({ onUserSelect }) => {
               const bio = mBios[i % mBios.length];
               const colors = ['bg-primary/10 text-primary', 'bg-blue-500/10 text-blue-500', 'bg-emerald-500/10 text-emerald-500', 'bg-amber-500/10 text-amber-500'];
               const col = colors[i % colors.length];
+              const isRequested = user.connection_status === 'pending' || user.requested === true;
 
               return (
                 <div
@@ -193,14 +197,21 @@ const SearchView: FC<SearchViewProps> = ({ onUserSelect }) => {
                       </button>
                     ) : user.you_follow ? (
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleFollowToggle(user.id, true); }}
+                        onClick={(e) => { e.stopPropagation(); handleFollowToggle(user.id, 'following'); }}
                         className="px-6 py-2 rounded-full border border-pink-200 bg-pink-50 text-pink-600 text-sm font-bold w-[100px] cursor-pointer hover:bg-pink-100 transition-all"
                       >
                         Following
                       </button>
+                    ) : isRequested ? (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleFollowToggle(user.id, 'requested'); }}
+                        className="px-6 py-2 rounded-full border border-border-base bg-bg-card text-text-muted text-sm font-bold w-[100px] cursor-pointer hover:border-red-300 hover:text-red-500 transition-all"
+                      >
+                        Requested
+                      </button>
                     ) : (
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleFollowToggle(user.id, false); }}
+                        onClick={(e) => { e.stopPropagation(); handleFollowToggle(user.id, 'none'); }}
                         className="px-6 py-2 rounded-full border border-primary text-primary text-sm font-bold hover:bg-primary/5 hover:scale-105 active:scale-95 transition-all w-[100px] cursor-pointer"
                       >
                         Follow

@@ -58,9 +58,9 @@ function formatTime(timestamp: string) {
 
 export function LiveActivityPanel({ activities }: LiveActivityProps) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-4">
+    <div className="bg-white dark:bg-[#111c31] rounded-xl border border-gray-200 dark:border-white/10 p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-gray-900">Live Activity</h3>
+        <h3 className="font-semibold text-gray-900 dark:text-slate-100">Live Activity</h3>
         <span className="flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
           <span className="text-xs text-green-600 font-medium tracking-wider">LIVE</span>
@@ -70,7 +70,7 @@ export function LiveActivityPanel({ activities }: LiveActivityProps) {
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
         {activities.length === 0 ? (
           <div className="text-center py-8">
-            <p className="text-sm text-gray-400">Waiting for system events...</p>
+            <p className="text-sm text-gray-400 dark:text-slate-500">Waiting for system events...</p>
           </div>
         ) : (
           activities.slice(0, 20).map((activity, idx) => {
@@ -78,13 +78,13 @@ export function LiveActivityPanel({ activities }: LiveActivityProps) {
             return (
               <div key={idx} className="flex items-start gap-3">
                 <div className={`w-8 h-8 rounded-full ${colorMap[activity.type] || 'bg-gray-500'} flex items-center justify-center flex-shrink-0`}>
-                  <Icon className="w-4 h-4 text-white" />
+                  <Icon className="w-4 h-4 text-[var(--admin-text)]" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-gray-900 leading-tight">
+                  <p className="text-sm text-gray-900 dark:text-slate-100 leading-tight">
                     {getActivityDescription(activity)}
                   </p>
-                  <p className="text-[10px] text-gray-400 mt-0.5 uppercase font-medium">
+                  <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-0.5 uppercase font-medium">
                     {formatTime(activity.timestamp)}
                   </p>
                 </div>

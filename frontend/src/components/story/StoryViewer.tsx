@@ -6,6 +6,8 @@ import { toast } from 'react-hot-toast';
 import { BACKEND } from '../../utils/config';
 import { useNavigate } from 'react-router-dom';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { isStoryAd } from '../../types/ad';
+import { sendAdImpression, openAdDestination } from '../../services/ads';
 
 interface Story {
   id: string;
@@ -21,6 +23,15 @@ interface Story {
   likes_count?: number;
   views_count?: number;
   liked?: boolean;
+  is_ad?: boolean;
+  ad_token?: string;
+  ad_headline?: string;
+  ad_caption?: string;
+  ad_cta_label?: string;
+  ad_destination_url?: string;
+  ad_media_url?: string;
+  ad_advertiser_name?: string;
+  ad_expires_at?: string;
   crop_settings?: {
     ratio: string;
     zoom: number;
@@ -63,10 +74,13 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const viewedStoriesRef = useRef<Set<string>>(new Set());
 
   const story = stories[currentIndex];
   const isOwn = story?.user_id === currentUserID || story?.username === currentUser;
   const isVideo = story?.media_type === 'video';
+  const storyIsAd = isStoryAd(story);
+  const adMediaUrl = storyIsAd ? (story.ad_media_url || story.media_url) : story?.media_url;
 
   const goNext = useCallback(() => {
     if (currentIndex < stories.length - 1) {
@@ -102,6 +116,14 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [currentIndex, paused]);
 
+  // Record a view for stories that are not owned by the current user
+  useEffect(() => {
+    if (!story || isOwn || storyIsAd) return;
+    if (viewedStoriesRef.current.has(story.id)) return;
+    viewedStoriesRef.current.add(story.id);
+    api.post(`/stories/${story.id}/view`).catch(() => {});
+  }, [story?.id, isOwn, storyIsAd]);
+
   // Handle auto-next when progress completes
   useEffect(() => {
     if (progress >= 100) {
@@ -109,12 +131,18 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
     }
   }, [progress, goNext]);
 
+  // Send one ad impression when a story ad becomes the current story.
+  useEffect(() => {
+    if (storyIsAd) sendAdImpression(story.ad_token, story.ad_expires_at);
+  }, [currentIndex, storyIsAd, story?.ad_token, story?.ad_expires_at]);
+
   // Video mute sync
   useEffect(() => {
     if (videoRef.current) videoRef.current.muted = muted;
   }, [muted]);
 
   const handleLike = async (emoji: string = '❤️') => {
+    if (storyIsAd) return;
     setFlyingEmoji({ id: Date.now(), emoji });
     setTimeout(() => setFlyingEmoji(null), 1000);
     try { 
@@ -126,7 +154,7 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
   };
 
   const handleReply = async () => {
-    if (!reply.trim()) return;
+    if (storyIsAd || !reply.trim()) return;
     setSendingReply(true);
     try {
       const finalMsg = `[Story Reply]: ${reply}`;
@@ -245,7 +273,7 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
             {isVideo ? (
               <video
                 ref={videoRef}
-                src={story.media_url?.startsWith('http') ? story.media_url : (story.media_url ? `${BACKEND}${story.media_url}` : '')}
+                src={adMediaUrl?.startsWith('http') ? adMediaUrl : (adMediaUrl ? `${BACKEND}${adMediaUrl}` : '')}
                 className="w-full h-full object-cover transition-transform duration-500"
                 style={story.crop_settings ? {
                   transform: `scale(${story.crop_settings.zoom}) translate(${story.crop_settings.position.x/10}px, ${story.crop_settings.position.y/10}px)`,
@@ -257,7 +285,7 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
               />
             ) : (
               <img
-                src={story.media_url?.startsWith('http') ? story.media_url : (story.media_url ? `${BACKEND}${story.media_url}` : '')}
+                src={adMediaUrl?.startsWith('http') ? adMediaUrl : (adMediaUrl ? `${BACKEND}${adMediaUrl}` : '')}
                 alt="Story"
                 className="w-full h-full object-cover transition-transform duration-500"
                 style={story.crop_settings ? {
@@ -305,6 +333,7 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
               <div 
                 className="flex items-center gap-3 cursor-pointer group/user" 
                 onClick={() => {
+                  if (storyIsAd) return;
                   onClose();
                   navigate(`/dashboard/user/${story.user_id}`);
                 }}
@@ -326,15 +355,18 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
                 </div>
                 <div>
                   <h4 className="text-white font-black text-base tracking-tight">
-                    {story.full_name || story.username}
+                    {storyIsAd ? (story.ad_advertiser_name || 'Sponsored') : (story.full_name || story.username)}
                   </h4>
                   <div className="flex items-center gap-2">
-                    {expiryText && (
+                    {storyIsAd && (
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-white/70">Sponsored</span>
+                    )}
+                    {!storyIsAd && expiryText && (
                       <span className="text-[10px] font-bold text-white/60 tracking-tight">
                         {expiryText} left
                       </span>
                     )}
-                    {story.views_count !== undefined && (
+                    {!storyIsAd && story.views_count !== undefined && (
                         <>
                             <span className="w-0.5 h-0.5 rounded-full bg-white/40" />
                             <span className="text-[10px] font-bold text-white/60 tracking-tight">
@@ -353,12 +385,14 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
                   </button>
                 )}
                 
+                {!storyIsAd && (
                 <button 
                   onClick={() => setMenuOpen(!menuOpen)} 
                   className="p-2.5 bg-white/10 backdrop-blur-xl rounded-full text-white/80 transition-all hover:bg-white/20 border border-white/10"
                 >
                   <MoreHorizontal className="w-5 h-5" />
                 </button>
+                )}
 
                 <button onClick={onClose} className="p-2.5 bg-white/10 backdrop-blur-xl rounded-full text-white/80 transition-all hover:bg-white/20 border border-white/10">
                   <X className="w-5 h-5" />
@@ -408,12 +442,26 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
 
           {/* Caption & Reactions Bottom Area */}
           <div className="absolute bottom-0 inset-x-0 p-8 space-y-6 z-[100]">
-            {story.caption && (
+            {storyIsAd && (
+              <div data-testid="story-ad" className="max-w-[85%] space-y-2">
+                <span className="inline-block text-[10px] font-bold uppercase tracking-widest text-white bg-black/50 border border-white/30 rounded px-1.5 py-0.5">Sponsored</span>
+                {story.ad_advertiser_name && <p className="text-white/90 text-[13px] font-bold drop-shadow-xl">{story.ad_advertiser_name}</p>}
+                {story.ad_headline && <p className="text-white text-lg font-black leading-tight tracking-tight drop-shadow-xl">{story.ad_headline}</p>}
+                {story.ad_caption && <p className="text-white/90 text-[14px] leading-relaxed drop-shadow-xl">{story.ad_caption}</p>}
+                {story.ad_destination_url && (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); setPaused(true); openAdDestination(story.ad_token, story.ad_destination_url); }} className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-black rounded-full font-bold text-[13px] shadow hover:scale-105 active:scale-95 transition-all">
+                    {story.ad_cta_label || 'Learn more'}
+                  </button>
+                )}
+              </div>
+            )}
+            {!storyIsAd && story.caption && (
                <div className="max-w-[85%]">
                  <p className="text-white text-lg font-black leading-tight tracking-tight drop-shadow-xl">{story.caption}</p>
                </div>
             )}
 
+            {!storyIsAd && (
             <div className="flex flex-col gap-6">
                 {/* 4 Reactions Bar */}
                 <div className="flex items-center gap-3">
@@ -452,6 +500,7 @@ const StoryViewer = ({ stories, initialIndex, onClose, currentUser, currentUserI
                     </div>
                 </div>
             </div>
+            )}
           </div>
 
           {/* Navigation Click Layers */}

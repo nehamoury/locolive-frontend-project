@@ -1,5 +1,6 @@
 
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Shield, Eye, EyeOff, ArrowLeft, Lock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '../../components/ui/button';
@@ -19,6 +20,7 @@ const AdminLogin: React.FC = () => {
   });
 
   const { login } = useAuth();
+  const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,10 +38,10 @@ const AdminLogin: React.FC = () => {
 
       const { access_token, user } = response.data;
 
-      // ✅ Safe role check
+      // ✅ Safe role check (backend adminMiddleware also allows admin only)
       const role = user?.role?.toLowerCase();
 
-      if (role !== 'admin' && role !== 'moderator') {
+      if (role !== 'admin') {
         setError('Access denied. This portal is for administrators only.');
         setIsLoading(false); // ✅ FIXED BUG
         return;
@@ -174,15 +176,15 @@ const AdminLogin: React.FC = () => {
             {isLoading ? 'Authenticating...' : 'Establish Session'}
           </Button>
 
-          {/* Back */}
+          {/* Back to User Login */}
           <div className="pt-6 text-center">
             <button
               type="button"
-              onClick={() => (window.location.href = '/login')}
-              className="text-[10px] font-bold text-gray-500 uppercase tracking-widest hover:text-white flex items-center justify-center gap-2 mx-auto"
+              onClick={() => navigate('/login')}
+              className="text-xs font-semibold text-gray-300 hover:text-white flex items-center justify-center gap-2 mx-auto px-4 py-2 rounded-xl border border-white/10 hover:border-white/25 transition-colors"
             >
-              <ArrowLeft className="w-3 h-3" />
-              Return to Public Portal
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Switch to User Login
             </button>
           </div>
 

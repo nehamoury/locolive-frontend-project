@@ -3,8 +3,9 @@ import {
   Home, Compass, Search, User, Plus, LogOut,
   ChevronLeft, ChevronRight, MessageSquare,
   Download, Bell, Bookmark, Settings,
-  Menu, Sun,
-  Flame, Moon, Clapperboard
+  Menu, Sun, Shield,
+  Flame, Moon, Clapperboard, Megaphone,
+  MapPin
 } from 'lucide-react';
 import { getMediaUrl } from '../../utils/media';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -102,7 +103,11 @@ const Sidebar: FC<SidebarProps> = ({
     }
   }, [user?.id]);
 
+  const isAdminUser = ['admin', 'super_admin', 'moderator', 'support_admin', 'content_admin', 'analytics_admin'].includes(user?.role ?? '');
+
   const moreMenuItems = [
+    ...(isAdminUser ? [{ icon: <Shield className="w-4.5 h-4.5" />, label: 'Admin Panel', onClick: () => navigate('/admin') }] : []),
+    { icon: <Megaphone className="w-4.5 h-4.5" />, label: 'Ad Center', onClick: () => navigate('/ad-center') },
     { icon: <Settings className="w-4.5 h-4.5" />, label: 'Settings', onClick: () => navigate('/dashboard/settings') },
     { icon: <Bookmark className="w-4.5 h-4.5" />, label: 'Saved', onClick: () => navigate('/dashboard/saved') },
     { icon: theme === 'dark' ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />, label: theme === 'dark' ? 'Light mode' : 'Dark mode', onClick: toggleTheme },
@@ -169,6 +174,7 @@ const Sidebar: FC<SidebarProps> = ({
           <NavItem icon={<Search className="w-6 h-6" />} label="Search" active={isSearchOpen} onClick={() => setIsSearchOpen(!isSearchOpen)} isCollapsed={effectiveCollapsed} />
           <NavItem icon={<Compass className="w-6 h-6" />} label="Explore" active={activeTab === 'explore' && !isSearchOpen} onClick={() => { setActiveTab('explore'); setIsSearchOpen(false); }} isCollapsed={effectiveCollapsed} />
           <NavItem icon={<Clapperboard className="w-6 h-6" />} label="Reels" active={activeTab === 'reels'} onClick={() => setActiveTab('reels')} isCollapsed={effectiveCollapsed} />
+          <NavItem icon={<MapPin className="w-6 h-6" />} label="Nearby Feed" active={activeTab === 'nearby-feed'} onClick={() => setActiveTab('nearby-feed')} isCollapsed={effectiveCollapsed} />
           <NavItem icon={<MessageSquare className="w-6 h-6" />} label="Messages" active={activeTab === 'messages'} onClick={() => setActiveTab('messages')} isCollapsed={effectiveCollapsed} badge={unreadMessagesCount} />
           <NavItem icon={<Bell className="w-6 h-6" />} label="Notifications" active={activeTab === 'notifications'} onClick={() => setActiveTab('notifications')} isCollapsed={effectiveCollapsed} badge={unreadCount} />
           <NavItem 

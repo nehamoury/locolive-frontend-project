@@ -113,41 +113,50 @@ const UserProfileView: FC<UserProfileViewProps> = ({ userId, onBack, onMessage }
     }
   };
 
+  const isRequested = profile?.connection_status === 'pending' || profile?.requested === true;
+
   const handleFollowToggle = async () => {
     if (!profile) return;
-    
-    const isCurrentlyFollowing = profile.you_follow;
+
+    const wasFollowing = profile.you_follow;
+    const wasRequested = isRequested;
     const previousFollowers = profile.followers_count || 0;
-    
-    // Optimistic Update
-    queryClient.setQueryData(['users', 'profile', userId], (oldData: any) => {
-      if (!oldData) return oldData;
-      return {
-        ...oldData,
-        you_follow: !isCurrentlyFollowing,
-        followers_count: isCurrentlyFollowing ? Math.max(0, previousFollowers - 1) : previousFollowers + 1
-      };
-    });
 
     try {
-      if (isCurrentlyFollowing) {
+      if (wasFollowing || wasRequested) {
         await api.post(`/users/${userId}/unfollow`);
+        queryClient.setQueryData(['users', 'profile', userId], (oldData: any) => {
+          if (!oldData) return oldData;
+          return {
+            ...oldData,
+            you_follow: false,
+            requested: false,
+            connection_status: 'none',
+            followers_count: wasFollowing ? Math.max(0, previousFollowers - 1) : previousFollowers,
+          };
+        });
       } else {
-        await api.post(`/users/${userId}/follow`);
+        const res = await api.post(`/users/${userId}/follow`);
+        const resultStatus = res?.data?.status ?? res?.data?.data?.status;
+        const requested = resultStatus === 'pending';
+        queryClient.setQueryData(['users', 'profile', userId], (oldData: any) => {
+          if (!oldData) return oldData;
+          return {
+            ...oldData,
+            you_follow: !requested,
+            requested,
+            connection_status: requested ? 'pending' : 'accepted',
+            followers_count: requested ? previousFollowers : previousFollowers + 1,
+          };
+        });
       }
+      queryClient.invalidateQueries({ queryKey: ['following-ids'] });
+      queryClient.invalidateQueries({ queryKey: ['pending-following-ids'] });
+      queryClient.invalidateQueries({ queryKey: ['users', 'profile', userId] });
+      queryClient.invalidateQueries({ queryKey: ['users', 'profile', 'me'] });
     } catch (err) {
       console.error('Follow toggle failed:', err);
       import('react-hot-toast').then(({ toast }) => toast.error('Failed to update follow status'));
-      
-      // Rollback
-      queryClient.setQueryData(['users', 'profile', userId], (oldData: any) => {
-        if (!oldData) return oldData;
-        return {
-          ...oldData,
-          you_follow: isCurrentlyFollowing,
-          followers_count: previousFollowers
-        };
-      });
     }
   };
 
@@ -196,7 +205,7 @@ const UserProfileView: FC<UserProfileViewProps> = ({ userId, onBack, onMessage }
             onClick={handleFollowToggle}
             className="px-10 py-4 bg-text-base text-bg-base rounded-[24px] font-black uppercase tracking-[2px] text-xs shadow-2xl shadow-black/20 hover:scale-105 transition-all active:scale-95 cursor-pointer"
           >
-            {profile?.you_follow ? 'Unfollow' : 'Follow'}
+            {profile?.you_follow ? 'Unfollow' : isRequested ? 'Requested' : 'Follow'}
           </button>
         </div>
       </div>
@@ -307,6 +316,13 @@ const UserProfileView: FC<UserProfileViewProps> = ({ userId, onBack, onMessage }
                   className="px-6 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest bg-pink-50 text-pink-500 border border-pink-100 hover:bg-pink-100 transition-all active:scale-95 cursor-pointer"
                 >
                   Following
+                </button>
+              ) : isRequested ? (
+                <button
+                  onClick={handleFollowToggle}
+                  className="px-6 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest bg-bg-card text-text-muted border border-border-base hover:border-red-300 hover:text-red-500 transition-all active:scale-95 cursor-pointer"
+                >
+                  Requested
                 </button>
               ) : profile?.follows_you ? (
                 <button
@@ -568,15 +584,17 @@ const UserProfileView: FC<UserProfileViewProps> = ({ userId, onBack, onMessage }
               >
                 <CloseIcon className="w-8 h-8" />
               </button>
-              <PostCard
-                post={selectedPost}
-                currentUserID={""}
-                onDelete={() => {
-                  setSelectedPost(null);
-                  queryClient.invalidateQueries({ queryKey: ['users', 'profile', userId] });
-                  queryClient.invalidateQueries({ queryKey: ['users', 'posts', userId] });
-                }}
-              />
+              <div className="rounded-2xl overflow-hidden border border-border-base/30">
+                <PostCard
+                  post={selectedPost}
+                  currentUserID={""}
+                  onDelete={() => {
+                    setSelectedPost(null);
+                    queryClient.invalidateQueries({ queryKey: ['users', 'profile', userId] });
+                    queryClient.invalidateQueries({ queryKey: ['users', 'posts', userId] });
+                  }}
+                />
+              </div>
             </motion.div>
           </motion.div>
         )}

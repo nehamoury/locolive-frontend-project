@@ -233,14 +233,20 @@ const MapPage = ({ onUserSelect, onStorySelect, onConnect, userPosition: externa
         const name = userInSelected?.username || selectedUser?.username || 'User';
 
         try {
-            showDiscoveryToast(`Followed ${name}!`, 'like');
-            
             if (onConnect) {
                 await onConnect(userId);
+                setFollowingIds(prev => new Set([...prev, userId]));
+                showDiscoveryToast(`Followed ${name}!`, 'like');
             } else {
-                await api.post(`/users/${userId}/follow`);
+                const res = await api.post(`/users/${userId}/follow`);
+                const resultStatus = res?.data?.status ?? res?.data?.data?.status;
+                if (resultStatus === 'pending') {
+                    showDiscoveryToast(`Follow request sent to ${name}`, 'like');
+                } else {
+                    setFollowingIds(prev => new Set([...prev, userId]));
+                    showDiscoveryToast(`Followed ${name}!`, 'like');
+                }
             }
-            setFollowingIds(prev => new Set([...prev, userId]));
         } catch (err) {
             console.error('[Map] Follow failed:', err);
         }

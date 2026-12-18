@@ -3,6 +3,8 @@ import { MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { StoryBar } from '../../components/story/StoryBar';
 import PostCard from '../../components/post/PostCard';
+import AdCard from '../../components/ads/AdCard';
+import { isFeedAd } from '../../types/ad';
 import api from '../../services/api';
 import { useInView } from 'react-intersection-observer';
 
@@ -14,6 +16,19 @@ interface HomeViewProps {
   onStoryClick: (userStories: any[], index: number) => void;
   unreadMessagesCount?: number;
 }
+
+// The dashboard mounts a desktop and a mobile view at the same time, so two
+// HomeView instances ask for the first page together. Share the in-flight
+// request: one fetch means one ad token, and neither instance loses the ad.
+const inflightFeed = new Map<string, Promise<any>>();
+
+const getFeed = (endpoint: string): Promise<any> => {
+  const running = inflightFeed.get(endpoint);
+  if (running) return running;
+  const request = api.get(endpoint).finally(() => inflightFeed.delete(endpoint));
+  inflightFeed.set(endpoint, request);
+  return request;
+};
 
 const HomeView: FC<HomeViewProps> = ({ stories, user, loading, onCreateStory, onStoryClick }) => {
   const navigate = useNavigate();
@@ -29,16 +44,16 @@ const HomeView: FC<HomeViewProps> = ({ stories, user, loading, onCreateStory, on
     setLoadingPosts(true);
     try {
       const endpoint = cursor && isLoadMore ? `/posts/feed?cursor=${encodeURIComponent(cursor)}` : '/posts/feed';
-      const res = await api.get(endpoint);
+      const res = await getFeed(endpoint);
       
       const newPosts = res.data?.posts || [];
       const nextCursor = res.data?.next_cursor || null;
 
       if (isLoadMore) {
         setPosts(prev => {
-          // Remove duplicates
-          const existingIds = new Set(prev.map(p => p.id));
-          const uniqueNewPosts = newPosts.filter((p: any) => !existingIds.has(p.id));
+          // Remove duplicates. Ad items have no id, so use their token.
+          const existingIds = new Set(prev.map(p => p.id || p.token));
+          const uniqueNewPosts = newPosts.filter((p: any) => !existingIds.has(p.id || p.token));
           return [...prev, ...uniqueNewPosts];
         });
       } else {
@@ -73,7 +88,7 @@ const HomeView: FC<HomeViewProps> = ({ stories, user, loading, onCreateStory, on
         <div className="w-full max-w-xl flex flex-col gap-1 sm:gap-6 pt-0">
 
           {/* Stories Section - Mobile: Transparent | Web: Glassmorphism */}
-          <div className="w-full bg-transparent md:bg-white/70 md:dark:bg-white/10 md:backdrop-blur-2xl md:rounded-[32px] md:border border-transparent md:border-white/40 md:dark:border-white/20 p-0 sm:p-4 md:shadow-sm mb-2 md:mb-0">
+          <div className="w-full bg-transparent md:bg-white/70 md:dark:bg-white/10 md:backdrop-blur-2xl md:rounded-[32px] md:border border-transparent md:border-white/40 md:dark:border-white/20 px-3 sm:p-4 md:shadow-sm mb-1 md:mb-0">
             <StoryBar
               stories={stories}
               user={user}
@@ -82,8 +97,18 @@ const HomeView: FC<HomeViewProps> = ({ stories, user, loading, onCreateStory, on
             />
           </div>
 
+          {/* Nearby Feed entry */}
+          <div className="w-full flex justify-center mb-2">
+            <button
+              onClick={() => navigate('/dashboard/nearby-feed')}
+              className="px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-bold hover:bg-primary/20 transition-colors"
+            >
+              View Nearby Feed
+            </button>
+          </div>
+
           {/* Post Feed */}
-          <div className="w-full flex flex-col gap-4 sm:gap-6">
+          <div className="w-full flex flex-col">
             {(loading || loadingPosts) ? (
               <div className="w-full flex justify-center py-24">
                 <div className="flex flex-col items-center gap-3">
@@ -114,12 +139,16 @@ const HomeView: FC<HomeViewProps> = ({ stories, user, loading, onCreateStory, on
             ) : (
               <>
                 {posts.map((post: any, index: number) => (
-                  <PostCard
-                    key={post.id || `post-${index}`}
-                    post={post}
-                    currentUserID={user?.id}
-                    onDelete={(id) => setPosts(prev => prev.filter(p => p.id !== id))}
-                  />
+                  isFeedAd(post) ? (
+                    <AdCard key={`ad-${post.token}`} ad={post} />
+                  ) : (
+                    <PostCard
+                      key={post.id || `post-${index}`}
+                      post={post}
+                      currentUserID={user?.id}
+                      onDelete={(id) => setPosts(prev => prev.filter(p => p.id !== id))}
+                    />
+                  )
                 ))}
                 
                 {/* Infinite Scroll trigger element */}

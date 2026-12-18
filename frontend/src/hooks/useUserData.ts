@@ -112,6 +112,40 @@ export const useMyProfile = () => {
   });
 };
 
+// --- Following IDs (Follow / Following / Requested states) ---
+export const useFollowingIds = (currentUserID?: string) => {
+  return useQuery({
+    queryKey: ['following-ids', currentUserID],
+    queryFn: async () => {
+      const { data } = await api.get('/me/following');
+      const list = Array.isArray(data)
+        ? data
+        : (data?.data?.following || data?.following || data?.data || data?.items || []);
+      return list.map((u: any) => u?.id || u?.user_id || u?.target_user_id).filter(Boolean) as string[];
+    },
+    enabled: !!currentUserID,
+    staleTime: 60000,
+  });
+};
+
+export const usePendingFollowingIds = (currentUserID?: string) => {
+  return useQuery({
+    queryKey: ['pending-following-ids', currentUserID],
+    queryFn: async () => {
+      const { data } = await api.get('/connections/sent');
+      const list = Array.isArray(data)
+        ? data
+        : (data?.requests || data?.data || data?.items || []);
+      return list
+        .filter((r: any) => !r?.status || r.status === 'pending')
+        .map((r: any) => r?.target_id || r?.target_user_id || r?.id)
+        .filter(Boolean) as string[];
+    },
+    enabled: !!currentUserID,
+    staleTime: 60000,
+  });
+};
+
 // --- Connections ---
 export const useUserConnections = (userId: string | null, isMe: boolean = false) => {
   return useQuery({
